@@ -1,172 +1,117 @@
 import React from 'react';
-import { MarketplaceProvider, useMarketplace } from './context/MarketplaceContext';
-import { RoleBanner } from './components/common/RoleBanner';
-import { ToastContainer } from './components/common/ToastContainer';
-import { DatePickerModal } from './components/common/DatePickerModal';
-import { Navbar } from './components/navigation/Navbar';
-import { HeroSection } from './components/customer/HeroSection';
-import { CategoryRail } from './components/customer/CategoryRail';
-import { ProductGrid } from './components/customer/ProductGrid';
-import { BundlesSection } from './components/customer/BundlesSection';
-import { VendorShowcase } from './components/customer/VendorShowcase';
-import { ProductDetailModal } from './components/customer/ProductDetailModal';
-import { MultiVendorCartDrawer } from './components/customer/MultiVendorCartDrawer';
-import { CheckoutModal } from './components/customer/CheckoutModal';
-import { CustomerOrdersModal } from './components/customer/CustomerOrdersModal';
-import { VendorDashboard } from './components/vendor/VendorDashboard';
-import { AdminPortal } from './components/admin/AdminPortal';
-import { DeveloperControlRoom } from './components/developer/DeveloperControlRoom';
-import { Shield, Sparkles, Phone, Mail, MapPin } from 'lucide-react';
+import { AarhaJewelsProvider, useAarhaJewels } from './context/AarhaJewelsContext';
 
-function MarketplaceApp() {
-  const { role } = useMarketplace();
+// Storefront Sections
+import { AnnouncementBar } from './components/jewellery/AnnouncementBar';
+import { Header } from './components/jewellery/Header';
+import { HeroSection } from './components/jewellery/HeroSection';
+import { FeaturedCollections } from './components/jewellery/FeaturedCollections';
+import { ShopCatalogue } from './components/jewellery/ShopCatalogue';
+import { OurStorySection } from './components/jewellery/OurStorySection';
+import { ImpactSection } from './components/jewellery/ImpactSection';
+import { TestimonialsSection } from './components/jewellery/TestimonialsSection';
+import { OurProgramsSection } from './components/jewellery/OurProgramsSection';
+import { GiftCardsSection } from './components/jewellery/GiftCardsSection';
+import { NewsletterSection } from './components/jewellery/NewsletterSection';
+import { Footer } from './components/jewellery/Footer';
 
+// Admin Interface
+import { AtelierAdminPortal } from './components/jewellery/admin/AtelierAdminPortal';
+
+// Interactive Overlays & Modals
+import { CartDrawer } from './components/jewellery/CartDrawer';
+import { ProductDetailModal } from './components/jewellery/ProductDetailModal';
+import { CheckoutModal } from './components/jewellery/CheckoutModal';
+import { OrderConfirmationModal } from './components/jewellery/OrderConfirmationModal';
+import { OrderHistoryModal } from './components/jewellery/OrderHistoryModal';
+import { PolicyModal } from './components/jewellery/PolicyModal';
+import { WhatsAppModal } from './components/jewellery/WhatsAppModal';
+import { SearchModal } from './components/jewellery/SearchModal';
+import { GiftCardModal } from './components/jewellery/GiftCardModal';
+import { MobileMenuDrawer } from './components/jewellery/MobileMenuDrawer';
+import { AuthModal } from './components/jewellery/AuthModal';
+import { ToastContainer } from './components/jewellery/ToastContainer';
+
+function AarhaJewelsApp() {
+  const { currentView } = useAarhaJewels();
+
+  // If currently in Atelier Admin Portal mode
+  if (currentView === 'admin') {
+    return (
+      <>
+        <AtelierAdminPortal />
+        <ToastContainer />
+      </>
+    );
+  }
+
+  // Customer Storefront Journey
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      backgroundColor: 'var(--color-bg)',
-      color: 'var(--color-text)',
-    }}>
-      {/* 1. Global Role Switcher Banner */}
-      <RoleBanner />
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: 'var(--color-ivory)',
+        color: 'var(--color-charcoal)',
+      }}
+    >
+      {/* Skip to Main Content Link for Keyboard Accessibility */}
+      <a href="#main-content" className="sr-only">
+        Skip to main content
+      </a>
 
-      {/* 2. Primary Navigation Bar */}
-      <Navbar />
+      {/* Section 1: Announcement bar */}
+      <AnnouncementBar />
 
-      {/* 3. Main Content based on active Role */}
-      <main style={{ flex: 1 }}>
-        {role === 'customer' && (
-          <>
-            <HeroSection />
-            <CategoryRail />
-            <BundlesSection />
-            <ProductGrid />
-            <VendorShowcase />
+      {/* Section 2: Header and navigation */}
+      <Header />
 
-            {/* Customer Storefront Footer */}
-            <footer style={{
-              backgroundColor: '#1c1917',
-              color: '#f5f3ef',
-              borderTop: '1px solid rgba(255,255,255,0.1)',
-              padding: '48px 24px 32px',
-              marginTop: '40px',
-            }}>
-              <div style={{ maxWidth: '1440px', margin: '0 auto' }}>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: '32px',
-                  marginBottom: '40px',
-                }}>
-                  {/* Brand Column */}
-                  <div>
-                    <div style={{
-                      fontFamily: 'var(--font-display)',
-                      fontSize: '24px',
-                      letterSpacing: '0.04em',
-                      lineHeight: 1,
-                      color: '#ffffff',
-                      textTransform: 'uppercase',
-                      marginBottom: '10px',
-                    }}>
-                      NSPHERE <span style={{ color: '#10b981' }}>RENTALS</span>
-                    </div>
-                    <p style={{ fontSize: '13px', color: '#a8a29e', lineHeight: 1.6, marginBottom: '16px' }}>
-                      India's premier multi-vendor rental marketplace dedicated to wedding props, banquet furniture, crystal lighting, and handcrafted brass tableware.
-                    </p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#34d399' }}>
-                      <Shield size={14} />
-                      <span>100% Escrow Refund Guarantee</span>
-                    </div>
-                  </div>
+      {/* Main Content Flow */}
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+        {/* Section 3: Hero section */}
+        <HeroSection />
 
-                  {/* Rental Categories */}
-                  <div>
-                    <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', marginBottom: '14px' }}>
-                      Rental Categories
-                    </h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#a8a29e' }}>
-                      <span>Banquet & Chiavari Seating</span>
-                      <span>Handcrafted Brass Urulis & Vilakku</span>
-                      <span>Cascading Crystal Chandeliers</span>
-                      <span>Luxury Jacquard Table Linens</span>
-                      <span>Wedding Entrance & Mandap Backdrops</span>
-                    </div>
-                  </div>
+        {/* Section 4: Featured collections */}
+        <FeaturedCollections />
 
-                  {/* Vendor Operating Hubs */}
-                  <div>
-                    <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', marginBottom: '14px' }}>
-                      Operating Hubs
-                    </h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#a8a29e' }}>
-                      <span>Kochi Hub • NH-66 Edappally</span>
-                      <span>Bengaluru Hub • Indiranagar Stage 2</span>
-                      <span>Chennai Hub • Guindy Industrial Estate</span>
-                      <span>Mumbai Hub • BKC Bandra West</span>
-                      <span>Hyderabad Hub • Gachibowli</span>
-                    </div>
-                  </div>
+        {/* Section 5: Complete Shop & Product Catalogue with Category/Subcategory Filters & Sorting */}
+        <ShopCatalogue embeddedInHome={true} />
 
-                  {/* Contact & Support */}
-                  <div>
-                    <h4 style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', textTransform: 'uppercase', marginBottom: '14px' }}>
-                      Event Logistics Concierge
-                    </h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px', color: '#a8a29e' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Phone size={14} style={{ color: '#10b981' }} />
-                        <span>+91 8943544149 / +91 9447182910</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Mail size={14} style={{ color: '#10b981' }} />
-                        <span>rentals@nsphere.internal</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <MapPin size={14} style={{ color: '#10b981' }} />
-                        <span>Central Dispatch Terminal, Kochi</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+        {/* Section 6: Our Story & Heritage */}
+        <OurStorySection />
 
-                <div style={{
-                  borderTop: '1px solid rgba(255,255,255,0.1)',
-                  paddingTop: '20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '12px',
-                  fontSize: '12px',
-                  color: '#78716c',
-                }}>
-                  <div>© 2026 NSPHERE Rentals & EventOS. All rights reserved.</div>
-                  <div style={{ display: 'flex', gap: '16px' }}>
-                    <span>Security Deposit Policy</span>
-                    <span>Damage Inspection Terms</span>
-                    <span>Vendor Onboarding KYC</span>
-                    <span>Privacy Policy</span>
-                  </div>
-                </div>
-              </div>
-            </footer>
-          </>
-        )}
+        {/* Section 7: Impact & CSR (100% Recycled Gold & Ethical Gems) */}
+        <ImpactSection />
 
-        {role === 'vendor' && <VendorDashboard />}
-        {role === 'admin' && <AdminPortal />}
-        {role === 'developer' && <DeveloperControlRoom />}
+        {/* Section 8: Testimonials & Client Patron Memoirs (Phase 1 Approved) */}
+        <TestimonialsSection />
+
+        {/* Deferred to Phase 2: Our Programs (Roadmap Preview) */}
+        <OurProgramsSection />
+
+        {/* Deferred to Phase 2: Gift Cards (Roadmap Preview) */}
+        <GiftCardsSection />
+
+        {/* Section 11: Atelier Correspondence Newsletter & Direct Contact CTA */}
+        <NewsletterSection />
       </main>
 
-      {/* Global Interactive Modals */}
+      {/* Section 12: Footer & Policy Links */}
+      <Footer />
+
+      {/* Interactive Overlays, Drawers & Modals */}
+      <CartDrawer />
       <ProductDetailModal />
-      <DatePickerModal />
-      <MultiVendorCartDrawer />
       <CheckoutModal />
-      <CustomerOrdersModal />
+      <OrderConfirmationModal />
+      <OrderHistoryModal />
+      <AuthModal />
+      <PolicyModal />
+      <WhatsAppModal />
+      <SearchModal />
+      <GiftCardModal />
+      <MobileMenuDrawer />
       <ToastContainer />
     </div>
   );
@@ -174,9 +119,9 @@ function MarketplaceApp() {
 
 export function App() {
   return (
-    <MarketplaceProvider>
-      <MarketplaceApp />
-    </MarketplaceProvider>
+    <AarhaJewelsProvider>
+      <AarhaJewelsApp />
+    </AarhaJewelsProvider>
   );
 }
 
