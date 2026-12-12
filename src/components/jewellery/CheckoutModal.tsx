@@ -1,18 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
-import { DemoOrderShippingAddress } from '../../types/jewellery';
-import { DEFAULT_DELIVERY_CHARGE } from '../../data/aarhaJewelsData';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { getCartItemKey } from '../../services/orderLifecycle';
+import { CustomerAddress } from '../../types/jewellery';
 import {
   X,
-  ShieldCheck,
   Lock,
+  Truck,
+  CheckCircle2,
   ArrowRight,
   ArrowLeft,
-  CheckCircle2,
+  ShieldCheck,
+  MapPin,
+  QrCode,
   AlertCircle,
-  Truck,
-  FileText,
 } from 'lucide-react';
+
+function formatINR(amount: number): string {
+  return `₹${amount.toLocaleString('en-IN')}`;
+}
 
 export const CheckoutModal: React.FC = () => {
   const {
@@ -20,760 +26,613 @@ export const CheckoutModal: React.FC = () => {
     setIsCheckoutOpen,
     cartItems,
     cartTotal,
+    revalidateCart,
+    currentCustomer,
+    openAuthModal,
     placeDemoOrder,
+    saveAddresses,
+    siteConfig,
     setActivePolicyModal,
     addToast,
-    currentCustomer,
   } = useAarhaJewels();
 
-  const [step, setStep] = useState<'details' | 'review'>('details');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(modalRef, isCheckoutOpen);
 
-  // Form State
-  const [formData, setFormData] = useState<DemoOrderShippingAddress>({
-    fullName: currentCustomer?.fullName || '',
-    email: currentCustomer?.email || '',
-    phone: currentCustomer?.phone || '',
-    addressLine1: '',
-    addressLine2: '',
-    city: 'Kochi',
-    state: 'Kerala',
-    pincode: '682036',
-    deliveryNotes: '',
-  });
+  const [step, setStep] = useState<'delivery' | 'review'>('delivery');
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
 
-  // Prefill if customer logs in or changes
+  // Delivery fields — never hardcode default cities/states/pincodes
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [addressLine2, setAddressLine2] = useState('');
+  const [city, setCity] = useState('');
+  const [stateVal, setStateVal] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [saveAddressForFuture, setSaveAddressForFuture] = useState(true);
+
+  const [policyAccepted, setPolicyAccepted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const applySavedAddress = (addr: CustomerAddress) => {
+    setSelectedAddressId(addr.id);
+    setFullName(addr.fullName);
+    setPhone(addr.phone);
+    setAddressLine1(addr.addressLine1);
+    setAddressLine2(addr.addressLine2 || '');
+    setCity(addr.city);
+    setStateVal(addr.state);
+    setPincode(addr.pincode);
+    setFormError(null);
+  };
+
   useEffect(() => {
-    if (currentCustomer) {
-      setFormData((prev) => ({
-        ...prev,
-        fullName: prev.fullName || currentCustomer.fullName,
-        email: prev.email || currentCustomer.email,
-        phone: prev.phone || currentCustomer.phone || '',
-      }));
-    }
-  }, [currentCustomer]);
-
-  const [errors, setErrors] = useState<Partial<Record<keyof DemoOrderShippingAddress, string>>>({});
-  const [policyAcknowledged, setPolicyAcknowledged] = useState(false);
-  const [policyError, setPolicyError] = useState(false);
-
-  if (!isCheckoutOpen) return null;
-
-  const deliveryCharge = DEFAULT_DELIVERY_CHARGE;
-  const grandTotal = cartTotal + deliveryCharge;
-
-  const validateDetails = (): boolean => {
-    const newErrors: Partial<Record<keyof DemoOrderShippingAddress, string>> = {};
-
-    if (!formData.fullName.trim()) {
-      newErrors.fullName = 'Please enter your full name.';
-    }
-
-    if (!formData.email.trim()) {
-      newErrors.email = 'Please provide an email address for order updates.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      newErrors.email = 'Please provide a valid email format.';
-    }
-
-    const cleanPhone = formData.phone.replace(/[^0-9]/g, '');
-    if (!formData.phone.trim()) {
-      newErrors.phone = 'Please provide a contact phone number for delivery coordination.';
-    } else if (cleanPhone.length < 10) {
-      newErrors.phone = 'Phone number must contain at least 10 digits.';
-    }
-
-    if (!formData.addressLine1.trim()) {
-      newErrors.addressLine1 = 'Street address is required for delivery.';
-    }
-
-    if (!formData.city.trim()) {
-      newErrors.city = 'City is required.';
-    }
-
-    if (!formData.pincode.trim()) {
-      newErrors.pincode = 'Pincode is required.';
-    } else if (!/^\d{6}$/.test(formData.pincode.trim())) {
-      newErrors.pincode = 'Please enter a valid 6-digit postal code.';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleNextToReview = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (validateDetails()) {
-      setStep('review');
-    } else {
-      addToast('Incomplete Information', 'Please complete all required delivery fields.', 'error');
-    }
-  };
-
-  const handlePlaceOrder = () => {
-    if (!policyAcknowledged) {
-      setPolicyError(true);
-      addToast('Policy Consent Required', 'Please confirm acknowledgement of our No-Cancellation policy.', 'warning');
+    if (!isCheckoutOpen) {
+      setStep('delivery');
+      setPolicyAccepted(false);
+      setFormError(null);
       return;
     }
 
-    setIsSubmitting(true);
-    setTimeout(() => {
-      const order = placeDemoOrder({
-        shippingAddress: formData,
-        policyAcknowledged: true,
-        deliveryCharge,
-      });
-
-      setIsSubmitting(false);
-      if (order) {
-        setStep('details');
+    if (currentCustomer) {
+      setEmail(currentCustomer.email);
+      const saved = currentCustomer.addresses || [];
+      const defaultAddr = saved.find((a) => a.isDefault) || saved[0];
+      if (defaultAddr) {
+        applySavedAddress(defaultAddr);
+        setSaveAddressForFuture(false);
+      } else {
+        setSelectedAddressId(null);
+        setFullName(currentCustomer.fullName);
+        setPhone(currentCustomer.phone || '');
+        setSaveAddressForFuture(true);
       }
-    }, 900);
+    }
+  }, [isCheckoutOpen, currentCustomer]);
+
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsCheckoutOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCheckoutOpen, setIsCheckoutOpen]);
+
+  if (!isCheckoutOpen) return null;
+
+  const deliveryCharge = siteConfig.deliveryChargeInr;
+  const grandTotal = cartTotal + deliveryCharge;
+
+  const validateDelivery = (): boolean => {
+    if (!fullName.trim() || !email.trim() || !phone.trim() || !addressLine1.trim() || !city.trim() || !stateVal.trim() || !pincode.trim()) {
+      setFormError('Please fill in all required delivery fields.');
+      return false;
+    }
+    if (!/^\d{6}$/.test(pincode.trim())) {
+      setFormError('Please enter a valid 6-digit Indian PIN code.');
+      return false;
+    }
+    setFormError(null);
+    return true;
+  };
+
+  const handleContinueToReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateDelivery()) return;
+
+    // Mandatory pre-checkout revalidation of prices & stock
+    const allValid = revalidateCart();
+    if (!allValid) {
+      addToast(
+        'Bag Updated',
+        'Item prices or stock quantities were adjusted to match live catalogue availability. Please review before confirming.',
+        'warning'
+      );
+    }
+
+    if (cartItems.length === 0) {
+      setIsCheckoutOpen(false);
+      return;
+    }
+
+    setStep('review');
+  };
+
+  const handlePlaceOrder = () => {
+    if (!policyAccepted) {
+      setFormError('Please acknowledge the shipping, cancellation, return, and payment policies to proceed.');
+      return;
+    }
+    setFormError(null);
+
+    if (currentCustomer && saveAddressForFuture && !selectedAddressId) {
+      const existing = currentCustomer.addresses || [];
+      const newAddr: CustomerAddress = {
+        id: `addr-${Date.now()}`,
+        label: existing.length === 0 ? 'Primary' : `Address ${existing.length + 1}`,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        addressLine1: addressLine1.trim(),
+        addressLine2: addressLine2.trim() || undefined,
+        city: city.trim(),
+        state: stateVal.trim(),
+        pincode: pincode.trim(),
+        isDefault: existing.length === 0,
+      };
+      saveAddresses([...existing, newAddr]);
+    }
+
+    placeDemoOrder({
+      shippingAddress: {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        addressLine1: addressLine1.trim(),
+        addressLine2: addressLine2.trim() || undefined,
+        city: city.trim(),
+        state: stateVal.trim(),
+        pincode: pincode.trim(),
+        deliveryNotes: deliveryNotes.trim() || undefined,
+      },
+      policyAcknowledged: true,
+      deliveryCharge,
+    });
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '0.72rem 0.85rem',
+    backgroundColor: 'var(--color-ivory)',
+    border: '1px solid var(--color-border-strong)',
+    borderRadius: 'var(--radius-sm)',
+    color: 'var(--color-charcoal)',
+    fontSize: '0.9375rem',
+    minHeight: '44px',
+  };
+
+  const labelStyle: React.CSSProperties = {
+    display: 'block',
+    fontSize: '0.6875rem',
+    fontWeight: 600,
+    letterSpacing: '0.1em',
+    textTransform: 'uppercase',
+    color: 'var(--color-charcoal-light)',
+    marginBottom: '0.35rem',
   };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="checkout-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1020,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        overflowY: 'auto',
-      }}
+      aria-labelledby="checkout-modal-heading"
+      className="modal-overlay"
+      style={{ padding: '1rem' }}
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.65)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
-        onClick={() => !isSubmitting && setIsCheckoutOpen(false)}
+        className="modal-backdrop"
+        onClick={() => setIsCheckoutOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Modal Container */}
       <div
-        className="animate-scale-up"
+        ref={modalRef}
+        tabIndex={-1}
+        className="modal-card animate-scale-up"
         style={{
-          position: 'relative',
+          maxWidth: '760px',
           width: '100%',
-          maxWidth: '780px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-modal)',
-          zIndex: 1021,
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
+          backgroundColor: 'var(--color-white)',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--color-border-gold)',
+          boxShadow: 'var(--shadow-xl)',
           overflow: 'hidden',
+          position: 'relative',
+          zIndex: 1,
         }}
       >
         {/* Header */}
         <div
           style={{
-            padding: '20px 28px',
-            borderBottom: '1px solid var(--color-border)',
-            backgroundColor: 'var(--color-ivory)',
+            backgroundColor: 'var(--color-teal)',
+            color: 'var(--color-white)',
+            padding: '1.25rem 1.75rem',
             display: 'flex',
-            alignItems: 'center',
             justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
           }}
         >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Lock size={15} style={{ color: 'var(--color-gold-dark)' }} />
-              <span
-                style={{
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  letterSpacing: '0.14em',
-                  textTransform: 'uppercase',
-                  color: 'var(--color-gold-dark)',
-                }}
-              >
-                Secure Demonstration Checkout
-              </span>
-            </div>
-            <h2
-              id="checkout-modal-title"
-              style={{
-                fontFamily: 'var(--font-serif)',
-                fontSize: '22px',
-                color: 'var(--color-burgundy-dark)',
-                margin: '2px 0 0',
-                fontWeight: 600,
-              }}
-            >
-              Handmade Creations Order Booking
+            <p style={{ fontSize: '0.6875rem', fontWeight: 600, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--color-gold-light)' }}>
+              Authenticated Checkout · {step === 'delivery' ? 'Step 1 of 2' : 'Step 2 of 2'}
+            </p>
+            <h2 id="checkout-modal-heading" className="font-serif" style={{ fontSize: '1.55rem', color: 'var(--color-white)', lineHeight: 1.2 }}>
+              {!currentCustomer
+                ? 'Customer Sign-In Required'
+                : step === 'delivery'
+                ? 'Delivery Information'
+                : 'Review Order & Payment Instructions'}
             </h2>
           </div>
 
           <button
-            onClick={() => !isSubmitting && setIsCheckoutOpen(false)}
-            aria-label="Close checkout modal"
+            type="button"
+            onClick={() => setIsCheckoutOpen(false)}
+            aria-label="Close checkout"
             style={{
-              padding: '6px',
-              borderRadius: '50%',
-              color: 'var(--color-charcoal-muted)',
+              width: '36px',
+              height: '36px',
+              borderRadius: '9999px',
+              backgroundColor: 'rgba(255,255,255,0.14)',
+              border: '1px solid rgba(255,255,255,0.22)',
+              color: 'var(--color-white)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
             }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Step Indicator */}
-        <div
-          style={{
-            display: 'flex',
-            borderBottom: '1px solid var(--color-border)',
-            backgroundColor: 'var(--color-beige)',
-            fontSize: '12px',
-          }}
-        >
-          <div
-            onClick={() => step === 'review' && !isSubmitting && setStep('details')}
-            style={{
-              flex: 1,
-              padding: '12px 16px',
-              textAlign: 'center',
-              fontWeight: 600,
-              color: step === 'details' ? 'var(--color-burgundy)' : 'var(--color-charcoal-muted)',
-              borderBottom: step === 'details' ? '2px solid var(--color-burgundy)' : 'none',
-              cursor: step === 'review' ? 'pointer' : 'default',
-            }}
-          >
-            1. Contact & Delivery Details
-          </div>
-          <div
-            style={{
-              flex: 1,
-              padding: '12px 16px',
-              textAlign: 'center',
-              fontWeight: 600,
-              color: step === 'review' ? 'var(--color-burgundy)' : 'var(--color-charcoal-subtle)',
-              borderBottom: step === 'review' ? '2px solid var(--color-burgundy)' : 'none',
-            }}
-          >
-            2. Review & Policy Consent
-          </div>
-        </div>
-
-        {/* Content Body */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '28px' }}>
-          {step === 'details' ? (
-            <form onSubmit={handleNextToReview} id="checkout-details-form">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {/* Account Status Pill */}
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    backgroundColor: currentCustomer ? 'rgba(74, 21, 37, 0.05)' : 'var(--color-beige)',
-                    border: '1px solid var(--color-border)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    fontSize: '11px',
+        {/* Body */}
+        <div style={{ padding: '1.5rem 1.75rem', overflowY: 'auto', flex: 1 }}>
+          {!currentCustomer ? (
+            <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+              <Lock size={34} style={{ color: 'var(--color-teal)', margin: '0 auto 1rem' }} />
+              <h3 className="font-serif" style={{ fontSize: '1.45rem', color: 'var(--color-charcoal)', marginBottom: '0.5rem' }}>
+                Please Sign In Before Checkout
+              </h3>
+              <p style={{ fontSize: '0.9rem', lineHeight: 1.6, color: 'var(--color-charcoal-light)', maxWidth: '440px', margin: '0 auto 1.5rem' }}>
+                Guest checkout is disabled so every order, payment verification update, and
+                delivery record stays linked safely to your customer account. Your shopping bag is
+                preserved automatically.
+              </p>
+              <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    openAuthModal('signin');
                   }}
                 >
-                  <span style={{ color: 'var(--color-charcoal-muted)' }}>
-                    {currentCustomer ? (
-                      <>
-                        <strong style={{ color: 'var(--color-burgundy-dark)' }}>Registered Patron:</strong> Signed in as{' '}
-                        {currentCustomer.fullName} ({currentCustomer.email}).
-                      </>
-                    ) : (
-                      <>
-                        <strong style={{ color: 'var(--color-burgundy-dark)' }}>Guest Shopping:</strong> No account required to check out. You can create one after booking.
-                      </>
-                    )}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '9px',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.1em',
-                      fontWeight: 700,
-                      color: 'var(--color-gold-dark)',
-                    }}
-                  >
-                    {currentCustomer ? 'Account Active' : 'Guest Mode'}
-                  </span>
-                </div>
-
-                <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '12px' }}>
-                  <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', color: 'var(--color-burgundy-dark)', margin: '0 0 4px' }}>
-                    Recipient Information
-                  </h3>
-                  <p style={{ fontSize: '12px', color: 'var(--color-charcoal-muted)', margin: 0 }}>
-                    Please provide contact details for delivery confirmation and shipping updates.
+                  Sign In to Continue
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setIsCheckoutOpen(false);
+                    openAuthModal('register');
+                  }}
+                >
+                  Create Account
+                </button>
+              </div>
+            </div>
+          ) : cartItems.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+              <p style={{ fontSize: '0.95rem', color: 'var(--color-charcoal-light)', marginBottom: '1rem' }}>
+                Your shopping bag is currently empty.
+              </p>
+              <button type="button" className="btn-primary" onClick={() => setIsCheckoutOpen(false)}>
+                Return to Storefront
+              </button>
+            </div>
+          ) : step === 'delivery' ? (
+            <form onSubmit={handleContinueToReview} style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+              {/* Saved Addresses Quick Selector */}
+              {(currentCustomer.addresses || []).length > 0 && (
+                <div style={{ padding: '0.9rem 1rem', backgroundColor: 'var(--color-ivory)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
+                  <p style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-teal-dark)', marginBottom: '0.55rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <MapPin size={14} /> Saved Addresses
                   </p>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {(currentCustomer.addresses || []).map((addr) => (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => applySavedAddress(addr)}
+                        style={{
+                          padding: '0.45rem 0.8rem',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          borderRadius: '9999px',
+                          cursor: 'pointer',
+                          border:
+                            selectedAddressId === addr.id
+                              ? '1.5px solid var(--color-teal)'
+                              : '1px solid var(--color-border-strong)',
+                          backgroundColor:
+                            selectedAddressId === addr.id ? 'var(--color-teal-tint)' : 'var(--color-white)',
+                          color: 'var(--color-charcoal)',
+                        }}
+                      >
+                        {addr.label} ({addr.city})
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressId(null);
+                        setAddressLine1('');
+                        setAddressLine2('');
+                        setCity('');
+                        setStateVal('');
+                        setPincode('');
+                        setSaveAddressForFuture(true);
+                      }}
+                      style={{
+                        padding: '0.45rem 0.8rem',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        borderRadius: '9999px',
+                        cursor: 'pointer',
+                        border:
+                          selectedAddressId === null
+                            ? '1.5px solid var(--color-teal)'
+                            : '1px solid var(--color-border-strong)',
+                        backgroundColor:
+                          selectedAddressId === null ? 'var(--color-teal-tint)' : 'var(--color-white)',
+                        color: 'var(--color-charcoal)',
+                      }}
+                    >
+                      + Enter Different Address
+                    </button>
+                  </div>
                 </div>
+              )}
 
-                {/* Full Name */}
+              {formError && (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.8rem 1rem',
+                    backgroundColor: 'rgba(158, 42, 43, 0.08)',
+                    border: '1px solid rgba(158, 42, 43, 0.3)',
+                    borderRadius: 'var(--radius-sm)',
+                    color: '#7F1D1D',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <AlertCircle size={16} />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              <div className="grid-2-col" style={{ gap: '1rem' }}>
                 <div>
-                  <label htmlFor="chk-name" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                    Full Legal Name *
-                  </label>
-                  <input
-                    id="chk-name"
-                    type="text"
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    placeholder="e.g. Radhika Varma"
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: '1px solid',
-                      borderColor: errors.fullName ? '#dc2626' : 'var(--color-border)',
-                      backgroundColor: 'var(--color-ivory)',
-                      fontSize: '13px',
-                    }}
-                  />
-                  {errors.fullName && <p style={{ fontSize: '11px', color: '#dc2626', margin: '4px 0 0' }}>{errors.fullName}</p>}
+                  <label htmlFor="chk-fullname" style={labelStyle}>Recipient Full Name *</label>
+                  <input id="chk-fullname" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} style={inputStyle} />
                 </div>
-
-                {/* Email and Phone */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                  <div>
-                    <label htmlFor="chk-email" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                      Email Address *
-                    </label>
-                    <input
-                      id="chk-email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="client@domain.com"
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid',
-                        borderColor: errors.email ? '#dc2626' : 'var(--color-border)',
-                        backgroundColor: 'var(--color-ivory)',
-                        fontSize: '13px',
-                      }}
-                    />
-                    {errors.email && <p style={{ fontSize: '11px', color: '#dc2626', margin: '4px 0 0' }}>{errors.email}</p>}
-                  </div>
-
-                  <div>
-                    <label htmlFor="chk-phone" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                      Mobile Number (For Delivery Coordination) *
-                    </label>
-                    <input
-                      id="chk-phone"
-                      type="tel"
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="+91 98470 12345"
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid',
-                        borderColor: errors.phone ? '#dc2626' : 'var(--color-border)',
-                        backgroundColor: 'var(--color-ivory)',
-                        fontSize: '13px',
-                      }}
-                    />
-                    {errors.phone && <p style={{ fontSize: '11px', color: '#dc2626', margin: '4px 0 0' }}>{errors.phone}</p>}
-                  </div>
-                </div>
-
-                {/* Delivery Address */}
-                <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '12px', marginTop: '8px' }}>
-                  <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', color: 'var(--color-burgundy-dark)', margin: '0 0 4px' }}>
-                    Delivery Address
-                  </h3>
-                  <p style={{ fontSize: '12px', color: 'var(--color-charcoal-muted)', margin: 0 }}>
-                    Consignments require physical recipient delivery confirmation.
-                  </p>
-                </div>
-
                 <div>
-                  <label htmlFor="chk-address1" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                    House / Villa / Suite & Street Address *
-                  </label>
-                  <input
-                    id="chk-address1"
-                    type="text"
-                    value={formData.addressLine1}
-                    onChange={(e) => setFormData({ ...formData, addressLine1: e.target.value })}
-                    placeholder="e.g. Villa 14, Royal Palms Enclave, Panampilly Nagar"
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: '1px solid',
-                      borderColor: errors.addressLine1 ? '#dc2626' : 'var(--color-border)',
-                      backgroundColor: 'var(--color-ivory)',
-                      fontSize: '13px',
-                    }}
-                  />
-                  {errors.addressLine1 && <p style={{ fontSize: '11px', color: '#dc2626', margin: '4px 0 0' }}>{errors.addressLine1}</p>}
+                  <label htmlFor="chk-email" style={labelStyle}>Account Email *</label>
+                  <input id="chk-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} />
                 </div>
+              </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
-                  <div>
-                    <label htmlFor="chk-city" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                      City *
-                    </label>
-                    <input
-                      id="chk-city"
-                      type="text"
-                      value={formData.city}
-                      onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--color-border)',
-                        backgroundColor: 'var(--color-ivory)',
-                        fontSize: '13px',
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="chk-state" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                      State *
-                    </label>
-                    <input
-                      id="chk-state"
-                      type="text"
-                      value={formData.state}
-                      onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--color-border)',
-                        backgroundColor: 'var(--color-ivory)',
-                        fontSize: '13px',
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="chk-pin" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                      Pincode *
-                    </label>
-                    <input
-                      id="chk-pin"
-                      type="text"
-                      maxLength={6}
-                      value={formData.pincode}
-                      onChange={(e) => setFormData({ ...formData, pincode: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '10px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid',
-                        borderColor: errors.pincode ? '#dc2626' : 'var(--color-border)',
-                        backgroundColor: 'var(--color-ivory)',
-                        fontSize: '13px',
-                      }}
-                    />
-                    {errors.pincode && <p style={{ fontSize: '11px', color: '#dc2626', margin: '4px 0 0' }}>{errors.pincode}</p>}
-                  </div>
-                </div>
-
+              <div className="grid-2-col" style={{ gap: '1rem' }}>
                 <div>
-                  <label htmlFor="chk-notes" style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal)', display: 'block', marginBottom: '6px' }}>
-                    Special Craft Notes / Delivery Preferences (Optional)
-                  </label>
-                  <textarea
-                    id="chk-notes"
-                    rows={2}
-                    value={formData.deliveryNotes}
-                    onChange={(e) => setFormData({ ...formData, deliveryNotes: e.target.value })}
-                    placeholder="e.g. Size or fit preference notes..."
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--color-border)',
-                      backgroundColor: 'var(--color-ivory)',
-                      fontSize: '13px',
-                      resize: 'none',
-                    }}
-                  />
+                  <label htmlFor="chk-phone" style={labelStyle}>Mobile Number *</label>
+                  <input id="chk-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" style={inputStyle} />
                 </div>
+                <div>
+                  <label htmlFor="chk-line1" style={labelStyle}>Street Address / Flat / Building *</label>
+                  <input id="chk-line1" type="text" required value={addressLine1} onChange={(e) => setAddressLine1(e.target.value)} placeholder="House / Flat No., Street" style={inputStyle} />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="chk-line2" style={labelStyle}>Area / Landmark (Optional)</label>
+                <input id="chk-line2" type="text" value={addressLine2} onChange={(e) => setAddressLine2(e.target.value)} placeholder="Locality or landmark" style={inputStyle} />
+              </div>
+
+              <div className="grid-3-col" style={{ gap: '1rem' }}>
+                <div>
+                  <label htmlFor="chk-city" style={labelStyle}>City *</label>
+                  <input id="chk-city" type="text" required value={city} onChange={(e) => setCity(e.target.value)} placeholder="City" style={inputStyle} />
+                </div>
+                <div>
+                  <label htmlFor="chk-state" style={labelStyle}>State *</label>
+                  <input id="chk-state" type="text" required value={stateVal} onChange={(e) => setStateVal(e.target.value)} placeholder="State" style={inputStyle} />
+                </div>
+                <div>
+                  <label htmlFor="chk-pin" style={labelStyle}>PIN Code *</label>
+                  <input id="chk-pin" type="text" required maxLength={6} inputMode="numeric" value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit PIN" style={inputStyle} />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="chk-notes" style={labelStyle}>Delivery Notes (Optional)</label>
+                <input id="chk-notes" type="text" value={deliveryNotes} onChange={(e) => setDeliveryNotes(e.target.value)} placeholder="Preferred delivery hours or gift note" style={inputStyle} />
+              </div>
+
+              {!selectedAddressId && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.84rem', color: 'var(--color-charcoal)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={saveAddressForFuture} onChange={(e) => setSaveAddressForFuture(e.target.checked)} />
+                  <span>Save this address to my customer account for future orders</span>
+                </label>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.75rem', borderTop: '1px solid var(--color-border)', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <span style={{ fontSize: '0.875rem', color: 'var(--color-charcoal-light)' }}>
+                  Order Total (incl. provisional shipping):{' '}
+                  <strong className="tabular-nums" style={{ color: 'var(--color-charcoal)' }}>
+                    {formatINR(grandTotal)}
+                  </strong>
+                </span>
+                <button type="submit" className="btn-primary">
+                  <span>Review Order</span>
+                  <ArrowRight size={16} />
+                </button>
               </div>
             </form>
           ) : (
-            /* Step 2: Order Summary & Review */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-              {/* Demonstration Mode Alert Banner */}
-              <div
-                style={{
-                  backgroundColor: 'var(--color-beige)',
-                  borderRadius: '12px',
-                  padding: '14px 18px',
-                  border: '1px solid rgba(197, 168, 128, 0.4)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <AlertCircle size={18} style={{ color: 'var(--color-gold-dark)', flexShrink: 0, marginTop: '2px' }} />
-                <div style={{ fontSize: '12px', color: 'var(--color-charcoal-muted)', lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--color-burgundy-dark)' }}>Demonstration Checkout Notice:</strong> No real payment gateway will be charged.
-                  Placing this demonstration booking creates an order in <strong>Pending Payment</strong> status and activates a <strong>15-minute temporary stock reservation</strong> in your local browser store.
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {formError && (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.8rem 1rem',
+                    backgroundColor: 'rgba(158, 42, 43, 0.08)',
+                    border: '1px solid rgba(158, 42, 43, 0.3)',
+                    borderRadius: 'var(--radius-sm)',
+                    color: '#7F1D1D',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <AlertCircle size={16} />
+                  <span>{formError}</span>
                 </div>
-              </div>
+              )}
 
-              {/* Order Items Table */}
-              <div>
-                <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '18px', color: 'var(--color-burgundy-dark)', marginBottom: '12px' }}>
-                  Selected Handmade Pieces ({cartItems.length})
+              {/* Items Review */}
+              <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '1rem 1.15rem' }}>
+                <h3 style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-teal-dark)', marginBottom: '0.75rem' }}>
+                  Items in Order ({cartItems.length})
                 </h3>
-
-                <div style={{ border: '1px solid var(--color-border)', borderRadius: '12px', overflow: 'hidden' }}>
-                  {cartItems.map((item, index) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {cartItems.map((item) => (
                     <div
-                      key={item.product.id}
-                      style={{
-                        padding: '14px 18px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '14px',
-                        borderBottom: index < cartItems.length - 1 ? '1px solid var(--color-border)' : 'none',
-                        backgroundColor: index % 2 === 0 ? 'var(--color-ivory-pure)' : 'var(--color-ivory)',
-                      }}
+                      key={getCartItemKey(item.product.id, item.selectedSize)}
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <img
-                          src={item.product.primaryImage}
-                          alt={item.product.name}
-                          style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover' }}
-                        />
-                        <div>
-                          <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: '15px', color: 'var(--color-burgundy-dark)', margin: '0 0 2px' }}>
-                            {item.product.name}
-                          </h4>
-                          <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>
-                            Option: {item.selectedSize || item.product.size} • Qty: {item.quantity}
-                          </span>
-                        </div>
+                      <img
+                        src={item.product.primaryImage}
+                        alt={item.product.name}
+                        style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <p style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--color-charcoal)' }}>
+                          {item.product.name}
+                        </p>
+                        <p style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
+                          Qty {item.quantity}
+                          {item.selectedSize ? ` · Spec: ${item.selectedSize}` : ''}
+                        </p>
                       </div>
-
-                      <span style={{ fontFamily: 'var(--font-serif)', fontSize: '16px', fontWeight: 700, color: 'var(--color-burgundy)' }}>
-                        ₹{(item.product.price * item.quantity).toLocaleString('en-IN')}
+                      <span className="tabular-nums" style={{ fontWeight: 600, fontSize: '0.875rem' }}>
+                        {formatINR(item.product.price * item.quantity)}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Delivery Address Review */}
-              <div
-                style={{
-                  padding: '16px 18px',
-                  borderRadius: '12px',
-                  backgroundColor: 'var(--color-ivory)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)' }}>
-                    Delivery Address:
-                  </span>
-                  <button
-                    onClick={() => setStep('details')}
-                    style={{ fontSize: '11px', color: 'var(--color-burgundy)', fontWeight: 600 }}
-                  >
-                    Edit
-                  </button>
-                </div>
-                <p style={{ fontSize: '13px', margin: '0 0 2px', fontWeight: 600 }}>{formData.fullName} ({formData.phone})</p>
-                <p style={{ fontSize: '12px', color: 'var(--color-charcoal-muted)', margin: 0 }}>
-                  {formData.addressLine1}, {formData.city}, {formData.state} - {formData.pincode}
-                </p>
-              </div>
-
-              {/* Price Breakdown */}
-              <div
-                style={{
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '12px',
-                  padding: '18px',
-                  backgroundColor: 'var(--color-ivory-pure)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--color-charcoal-muted)' }}>
-                  <span>Creations Subtotal:</span>
-                  <span>₹{cartTotal.toLocaleString('en-IN')}</span>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Truck size={14} style={{ color: 'var(--color-gold-dark)' }} />
-                    <span style={{ color: 'var(--color-charcoal-muted)' }}>Standard Delivery:</span>
-                  </div>
-                  <span style={{ fontWeight: 600, color: 'var(--color-burgundy)' }}>₹{deliveryCharge}</span>
-                </div>
-
-                <div style={{ fontSize: '10px', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic', margin: '-4px 0 6px' }}>
-                  *₹200 flat delivery charge configured; rate subject to final client commercial confirmation.
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'baseline',
-                    borderTop: '1px solid var(--color-border)',
-                    paddingTop: '12px',
-                  }}
-                >
-                  <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-burgundy-dark)' }}>
-                    Total Demonstration Amount:
-                  </span>
-                  <span style={{ fontFamily: 'var(--font-serif)', fontSize: '24px', fontWeight: 700, color: 'var(--color-burgundy-dark)' }}>
-                    ₹{grandTotal.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </div>
-
-              {/* Mandatory Policy Consent Checkbox */}
-              <div
-                style={{
-                  padding: '16px',
-                  borderRadius: '12px',
-                  border: policyError && !policyAcknowledged ? '1px solid #dc2626' : '1px solid var(--color-border)',
-                  backgroundColor: policyError && !policyAcknowledged ? 'rgba(220, 38, 38, 0.04)' : 'var(--color-beige)',
-                }}
-              >
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={policyAcknowledged}
-                    onChange={(e) => {
-                      setPolicyAcknowledged(e.target.checked);
-                      if (e.target.checked) setPolicyError(false);
-                    }}
-                    style={{ marginTop: '3px', accentColor: 'var(--color-burgundy)', width: '16px', height: '16px' }}
-                  />
-                  <div style={{ fontSize: '12px', color: 'var(--color-charcoal)', lineHeight: 1.5 }}>
-                    <strong>Mandatory Policy Acknowledgement:</strong> I confirm and agree to the Aarha Jewels terms and the{' '}
+              {/* Delivery & Payment Method Summary */}
+              <div className="grid-2-col" style={{ gap: '1rem' }}>
+                <div style={{ backgroundColor: 'var(--color-ivory)', borderRadius: 'var(--radius-sm)', padding: '1rem 1.1rem', border: '1px solid var(--color-border)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-teal-dark)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Truck size={14} /> Delivery Destination
+                    </span>
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActivePolicyModal('cancellation');
-                      }}
-                      style={{
-                        color: 'var(--color-burgundy)',
-                        textDecoration: 'underline',
-                        fontWeight: 700,
-                        padding: 0,
-                      }}
+                      onClick={() => setStep('delivery')}
+                      style={{ background: 'none', border: 'none', color: 'var(--color-teal)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
                     >
-                      Handmade Order & No-Cancellation Policy
-                    </button>{' '}
-                    for handmade stone creations once packaging or dispatch commences.
-                    <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic', marginTop: '4px' }}>
-                      *Legal wording prepared for client review and approval.
-                    </span>
+                      Edit
+                    </button>
                   </div>
-                </label>
-                {policyError && !policyAcknowledged && (
-                  <p style={{ fontSize: '11px', color: '#dc2626', margin: '6px 0 0 26px' }}>
-                    You must acknowledge the No-Cancellation Policy to proceed.
+                  <p style={{ fontSize: '0.84rem', lineHeight: 1.55, color: 'var(--color-charcoal)' }}>
+                    <strong>{fullName}</strong> · {phone}
+                    <br />
+                    {addressLine1}
+                    {addressLine2 ? `, ${addressLine2}` : ''}
+                    <br />
+                    {city}, {stateVal} — {pincode}
                   </p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+                </div>
 
-        {/* Footer Actions */}
-        <div
-          style={{
-            padding: '20px 28px',
-            borderTop: '1px solid var(--color-border)',
-            backgroundColor: 'var(--color-ivory)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          {step === 'details' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsCheckoutOpen(false)}
-                className="btn-secondary"
-                style={{ padding: '10px 20px', fontSize: '11px' }}
-              >
-                Return to Bag
-              </button>
-              <button
-                type="submit"
-                form="checkout-details-form"
-                className="btn-primary"
-                style={{ padding: '10px 24px', fontSize: '11px' }}
-              >
-                <span>Continue to Review</span>
-                <ArrowRight size={14} />
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setStep('details')}
-                className="btn-secondary"
-                style={{ padding: '10px 20px', fontSize: '11px' }}
-              >
-                <ArrowLeft size={14} />
-                <span>Back to Details</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handlePlaceOrder}
-                className="btn-primary"
-                style={{
-                  padding: '12px 28px',
-                  fontSize: '12px',
-                  opacity: isSubmitting ? 0.7 : 1,
-                  cursor: isSubmitting ? 'wait' : 'pointer',
-                }}
-              >
-                {isSubmitting ? (
-                  <span>Generating Demo Order...</span>
-                ) : (
-                  <>
-                    <CheckCircle2 size={15} />
-                    <span>Confirm Booking & 15-Min Reservation (₹{grandTotal.toLocaleString('en-IN')})</span>
-                  </>
-                )}
-              </button>
-            </>
+                <div style={{ backgroundColor: 'var(--color-ivory)', borderRadius: 'var(--radius-sm)', padding: '1rem 1.1rem', border: '1px solid var(--color-border)' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-teal-dark)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.4rem' }}>
+                    <QrCode size={14} /> Payment Process (Manual QR / Link)
+                  </span>
+                  <p style={{ fontSize: '0.8125rem', lineHeight: 1.55, color: 'var(--color-charcoal-light)' }}>
+                    After placing this order, you will see the Aarha Jewels payment QR code and
+                    link instructions. Orders enter <strong>Pending Payment</strong> until verified
+                    by our team.
+                  </p>
+                </div>
+              </div>
+
+              {/* Totals */}
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.9rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--color-charcoal-light)' }}>Items Subtotal</span>
+                  <span className="tabular-nums">{formatINR(cartTotal)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--color-charcoal-light)' }}>
+                    Shipping Charge <span style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>({siteConfig.shippingCoverageNote})</span>
+                  </span>
+                  <span className="tabular-nums">{formatINR(deliveryCharge)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '1.05rem', color: 'var(--color-charcoal)', paddingTop: '0.35rem', borderTop: '1px solid var(--color-border)' }}>
+                  <span>Total Payable</span>
+                  <span className="tabular-nums">{formatINR(grandTotal)}</span>
+                </div>
+              </div>
+
+              {/* Policy Acknowledgement */}
+              <div style={{ padding: '0.9rem 1rem', backgroundColor: 'rgba(0, 128, 128, 0.05)', border: '1px solid rgba(0, 128, 128, 0.2)', borderRadius: 'var(--radius-sm)' }}>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem', cursor: 'pointer', fontSize: '0.825rem', lineHeight: 1.5, color: 'var(--color-charcoal)' }}>
+                  <input
+                    type="checkbox"
+                    checked={policyAccepted}
+                    onChange={(e) => setPolicyAccepted(e.target.checked)}
+                    style={{ marginTop: '0.2rem' }}
+                  />
+                  <span>
+                    I have read and agree to the{' '}
+                    <button type="button" onClick={() => setActivePolicyModal('shipping')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-teal)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit' }}>
+                      Shipping Policy
+                    </button>
+                    ,{' '}
+                    <button type="button" onClick={() => setActivePolicyModal('cancellation')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-teal)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit' }}>
+                      Cancellation & Return Policies
+                    </button>
+                    , and{' '}
+                    <button type="button" onClick={() => setActivePolicyModal('terms')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--color-teal)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit' }}>
+                      Terms & Conditions
+                    </button>
+                    . I understand payment confirmation is verified manually by the team.
+                  </span>
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <button type="button" className="btn-secondary" onClick={() => setStep('delivery')}>
+                  <ArrowLeft size={15} />
+                  <span>Back to Delivery</span>
+                </button>
+                <button type="button" className="btn-primary" onClick={handlePlaceOrder}>
+                  <CheckCircle2 size={16} />
+                  <span>Place Order & View Payment QR / Link</span>
+                </button>
+              </div>
+              <p style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', fontSize: '0.72rem', color: 'var(--color-muted)' }}>
+                <ShieldCheck size={14} /> No automatic card charge or external gateway is active in Phase 1.
+              </p>
+            </div>
           )}
         </div>
       </div>

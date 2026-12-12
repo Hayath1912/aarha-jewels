@@ -1,11 +1,10 @@
 /**
  * Aarha Jewels — Future Backend Adapter Interfaces
- * 
- * Strict Integration Protocol:
- * During Phase 1, all live external connections (Supabase, Razorpay, Resend, Firebase)
- * are strictly prohibited. These TypeScript interfaces establish the exact contracts that
- * future production services will satisfy, allowing seamless plug-in replacement of
- * the current `localStore.ts` implementations without rewriting frontend UI components.
+ *
+ * Boundary Notice:
+ * During this phase, live external connections (Supabase, Resend, external payment APIs)
+ * remain intentionally disconnected. These interfaces specify the exact contracts for
+ * production integration without rewriting frontend UI components.
  */
 
 import {
@@ -14,26 +13,26 @@ import {
   DemoOrderStatus,
   DemoOrderShippingAddress,
   CartItem,
+  PaymentSubmission,
+  CustomerEnquiry,
+  EnquiryStatus,
 } from '../types/jewellery';
+import { DEFAULT_SITE_CONFIG } from '../config/siteConfig';
 
-/**
- * 1. Product & Catalogue Repository Interface (Future Supabase / Database Integration)
- */
 export interface IProductCatalogueRepository {
-  fetchCatalogue(): Promise<JewelleryProduct[]>;
+  fetchCatalogue(includeArchived?: boolean): Promise<JewelleryProduct[]>;
   fetchProductById(id: string): Promise<JewelleryProduct | null>;
   createProduct(product: Omit<JewelleryProduct, 'id'>): Promise<JewelleryProduct>;
   updateProduct(id: string, updates: Partial<JewelleryProduct>): Promise<JewelleryProduct>;
-  deleteProduct(id: string): Promise<boolean>;
+  archiveProduct(id: string): Promise<JewelleryProduct>;
   updateStock(id: string, quantityChange: number): Promise<JewelleryProduct>;
   bulkImportCatalogue(rows: Omit<JewelleryProduct, 'id'>[]): Promise<{ importedCount: number; errors: string[] }>;
 }
 
-/**
- * 2. Order Management Repository Interface (Future Supabase Orders & Concierge Service)
- */
 export interface IOrderRepository {
   createOrder(payload: {
+    customerId: string;
+    customerEmail: string;
     shippingAddress: DemoOrderShippingAddress;
     items: CartItem[];
     subtotal: number;
@@ -41,36 +40,29 @@ export interface IOrderRepository {
     grandTotal: number;
     policyAcknowledged: boolean;
   }): Promise<DemoOrder>;
-  fetchOrders(): Promise<DemoOrder[]>;
-  fetchOrderById(orderId: string): Promise<DemoOrder | null>;
-  updateOrderStatus(orderId: string, status: DemoOrderStatus, note?: string): Promise<DemoOrder>;
+  fetchOrdersForCustomer(customerId: string): Promise<DemoOrder[]>;
+  fetchAllOrdersAsAdmin(): Promise<DemoOrder[]>;
+  submitPaymentProof(orderId: string, submission: PaymentSubmission): Promise<DemoOrder>;
+  verifyManualPaymentAsAdmin(orderId: string, decision: 'verify' | 'fail', reason?: string): Promise<DemoOrder>;
+  updateOrderStatusAsAdmin(orderId: string, status: DemoOrderStatus, reason?: string): Promise<DemoOrder>;
 }
 
-/**
- * 3. Payment Gateway Adapter Interface (Future Razorpay Integration)
- */
-export interface IPaymentGatewayAdapter {
-  createPaymentOrder(params: {
-    amountInPaise: number; // e.g., ₹95,000 = 9500000 paise
-    currency: 'INR';
-    receiptId: string;
-    notes?: Record<string, string>;
-  }): Promise<{
-    razorpayOrderId: string;
-    currency: string;
-    amount: number;
+export interface IManualPaymentConfigAdapter {
+  getPaymentInstructions(): Promise<{
+    isConfigured: boolean;
+    qrImageUrl?: string;
+    paymentLinkUrl?: string;
+    accountLabel: string;
+    instructions: string;
   }>;
-
-  verifyPaymentSignature(params: {
-    razorpayPaymentId: string;
-    razorpayOrderId: string;
-    razorpaySignature: string;
-  }): Promise<{ isVerified: boolean; transactionReference: string }>;
 }
 
-/**
- * 4. Transactional Messaging & Email Adapter Interface (Future Resend Integration)
- */
+export interface IEnquiryRepository {
+  submitEnquiry(payload: Omit<CustomerEnquiry, 'id' | 'status' | 'createdAt'>): Promise<CustomerEnquiry>;
+  fetchAllEnquiriesAsAdmin(): Promise<CustomerEnquiry[]>;
+  updateEnquiryStatusAsAdmin(id: string, status: EnquiryStatus, adminNote?: string): Promise<CustomerEnquiry>;
+}
+
 export interface IEmailNotificationAdapter {
   sendOrderConfirmationEmail(params: {
     recipientEmail: string;
@@ -78,46 +70,40 @@ export interface IEmailNotificationAdapter {
     orderNumber: string;
     orderDetails: DemoOrder;
   }): Promise<{ success: boolean; messageId: string }>;
-
-  sendAdminOrderAlert(params: {
-    orderNumber: string;
-    customerName: string;
-    grandTotal: number;
-  }): Promise<{ success: boolean }>;
 }
 
-/**
- * 5. Official WhatsApp Concierge Integration (Future WhatsApp Cloud API)
- */
-export interface IWhatsAppConciergeAdapter {
-  generateConciergeLink(params: {
-    phone?: string;
-    inquiryType: 'order' | 'bespoke' | 'sizing' | 'general';
+export interface IWhatsAppSupportAdapter {
+  generateSupportLink(params: {
+    phoneDigits?: string;
+    inquiryType: 'order' | 'craft' | 'sizing' | 'general';
     orderNumber?: string;
     productName?: string;
-  }): string;
+  }): { url: string | null; message: string };
 }
 
 /**
- * Phase 1 Mock Concierge Link Generator
- * Creates verified `wa.me` links with prefilled, luxury-formatted message text.
+ * Local Phase 1 WhatsApp Support Link Generator.
+ * Returns `url: null` until official WhatsApp Business digits are configured by client,
+ * while always returning the formatted copyable message text.
  */
-export const mockWhatsAppConcierge: IWhatsAppConciergeAdapter = {
-  generateConciergeLink({ inquiryType, orderNumber, productName }) {
-    // Official number awaiting client formal verification; standard initiative placeholder
-    const atelierPhone = '919847012345';
-    let message = 'Greetings Aarha Jewels Initiative, ';
+export const localWhatsAppSupport: IWhatsAppSupportAdapter = {
+  generateSupportLink({ phoneDigits, inquiryType, orderNumber, productName }) {
+    const cleanDigits = (phoneDigits ?? DEFAULT_SITE_CONFIG.whatsappDigits).replace(/[^0-9]/g, '');
+    let message = 'Hello Aarha Jewels Team, ';
 
     if (inquiryType === 'order' && orderNumber) {
-      message += `I would like to inquire about my handmade order inquiry ${orderNumber}.`;
-    } else if (inquiryType === 'bespoke') {
-      message += 'I am interested in learning about your handmade stone creations and community workshops.';
+      message += `I would like an update regarding my order reference ${orderNumber}.`;
+    } else if (inquiryType === 'craft') {
+      message += 'I would like to learn more about your handmade stone-bead jewellery and craft sessions.';
     } else if (inquiryType === 'sizing' && productName) {
-      message += `I would like guidance on sizing, materials, and craft details for the ${productName}.`;
+      message += `I would like guidance on dimensions and material details for "${productName}".`;
     } else {
-      message += 'I would like to inquire about your handmade stone jewellery pieces and creative social initiative.';
+      message += 'I have a general enquiry about Aarha Jewels handmade creations.';
     }
 
-    return `https://wa.me/${atelierPhone}?text=${encodeURIComponent(message)}`;
+    return {
+      url: cleanDigits.length >= 10 ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent(message)}` : null,
+      message,
+    };
   },
 };

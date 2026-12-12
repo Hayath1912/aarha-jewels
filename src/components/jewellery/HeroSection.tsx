@@ -1,50 +1,105 @@
-import React from 'react';
-import { ArrowRight, Sparkles, Heart, Users, Leaf, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Sparkles,
+  Heart,
+  Users,
+  Leaf,
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  ChevronDown,
+} from 'lucide-react';
+import { HERO_SLIDES } from '../../config/siteConfig';
 
 export const HeroSection: React.FC = () => {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+  });
+  const [isPaused, setIsPaused] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+  });
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => {
+      setPrefersReducedMotion(e.matches);
+      if (e.matches) setIsPaused(true);
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const goToNext = useCallback(() => {
+    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  }, []);
+
+  const goToPrev = useCallback(() => {
+    setActiveSlide((prev) => (prev === 0 ? HERO_SLIDES.length - 1 : prev - 1));
+  }, []);
+
+  useEffect(() => {
+    if (isPaused || prefersReducedMotion) return;
+    const timer = window.setInterval(goToNext, 5500);
+    return () => window.clearInterval(timer);
+  }, [isPaused, prefersReducedMotion, goToNext]);
+
+  const currentSlide = HERO_SLIDES[activeSlide];
+
   return (
     <section
       id="home"
+      aria-roledescription="carousel"
+      aria-label="Aarha Jewels handmade craftwork showcase"
       className="hero-immersive-section"
       style={{
         position: 'relative',
         width: '100%',
-        minHeight: 'clamp(640px, calc(100vh - 74px), 920px)',
-        backgroundColor: '#23060F',
+        minHeight: 'clamp(520px, calc(100svh - var(--header-total-height)), 860px)',
+        backgroundColor: 'var(--color-teal-dark)',
         color: 'var(--color-ivory)',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
-        borderBottom: '1px solid rgba(117, 93, 60, 0.2)',
+        borderBottom: '1px solid rgba(214, 179, 106, 0.25)',
       }}
     >
-      {/* 1. Full-bleed Background Image */}
-      <img
-        src="/images/craft/hero_banner.jpg"
-        alt="Hands crafting handmade stone bead jewellery on an artisanal workshop table"
-        className="hero-bg-image"
-        fetchPriority="high"
-        loading="eager"
-        decoding="async"
-      />
+      {/* 1. Full-bleed Craftwork Slideshow Layer */}
+      {HERO_SLIDES.map((slide, index) => {
+        const isCurrent = index === activeSlide;
+        return (
+          <img
+            key={slide.id}
+            src={slide.image}
+            alt={slide.alt}
+            aria-hidden={!isCurrent}
+            className={`hero-bg-image ${isCurrent ? 'hero-slide-active' : 'hero-slide-inactive'}`}
+            fetchPriority={index === 0 ? 'high' : 'auto'}
+            loading={index === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        );
+      })}
 
-      {/* 2. Layered Luxury Gradients for Uncompromised Text Readability */}
+      {/* 2. Balanced Editorial Teal Gradient Overlay */}
       <div className="hero-gradient-overlay" aria-hidden="true" />
       <div className="hero-vignette-overlay" aria-hidden="true" />
 
-      {/* 3. Hero Content Container */}
+      {/* 3. Hero Editorial Content */}
       <div className="hero-content-wrapper">
         <div className="hero-text-block">
-          {/* Eyebrow */}
-          <div style={{ marginBottom: '16px' }}>
+          <div style={{ marginBottom: '14px' }}>
             <span className="hero-eyebrow">
               <Sparkles size={13} style={{ color: 'var(--color-gold)' }} aria-hidden="true" />
-              HANDMADE STONE BEAD JEWELLERY & CRAFT INITIATIVE
+              <span>{currentSlide.eyebrow}</span>
             </span>
           </div>
 
-          {/* Headline */}
           <h1 className="hero-headline">
             Handmade with
             <br />
@@ -53,95 +108,136 @@ export const HeroSection: React.FC = () => {
             <span className="hero-headline-accent">by Purpose.</span>
           </h1>
 
-          {/* Supporting Copy */}
           <p className="hero-supporting-text">
-            Discover handmade bead jewellery and colourful creations, thoughtfully crafted by hand
-            and brought to you through a purpose-driven initiative.
+            Discover handmade stone-bead jewellery and colourful craft creations, thoughtfully shaped by hand
+            and brought to you through an inclusive creative initiative.
           </p>
 
-          {/* CTAs */}
-          <div className="hero-cta-group">
-            {/* Primary CTA */}
-            <a
-              href="#shop"
-              className="interactive-btn hero-primary-btn"
-            >
-              <span>Explore Our Creations</span>
-              <ArrowRight size={15} style={{ color: 'var(--color-gold-light)', transition: 'transform 0.2s ease' }} className="hero-arrow-icon" />
-            </a>
+          {/* Subtle Slide Caption + Trust Pillars */}
+          <p className="hero-slide-caption" aria-live="polite">
+            {currentSlide.caption}
+          </p>
 
-            {/* Secondary CTA */}
-            <a
-              href="#our-story"
-              className="hero-secondary-btn"
-            >
-              Discover Our Story
-            </a>
-          </div>
-
-          {/* Trust Footnote */}
           <div className="hero-trust-row">
             <div className="hero-trust-item">
-              <Heart size={18} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
+              <Heart size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
               <div className="hero-trust-text">
                 <strong>Handmade</strong>
-                <span>Creations</span>
+                <span>Craft Creations</span>
               </div>
             </div>
 
             <div className="hero-trust-separator" aria-hidden="true" />
 
             <div className="hero-trust-item">
-              <Users size={18} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
+              <Users size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
               <div className="hero-trust-text">
                 <strong>Purpose-Driven</strong>
-                <span>Initiative</span>
+                <span>Inclusive Initiative</span>
               </div>
             </div>
 
             <div className="hero-trust-separator" aria-hidden="true" />
 
             <div className="hero-trust-item">
-              <Leaf size={18} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
+              <Leaf size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
               <div className="hero-trust-text">
                 <strong>Supports</strong>
-                <span>Creative Opportunities</span>
+                <span>Craft Workshops</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 4. Delicate Scroll Down Indicator */}
+      {/* 4. Slideshow Manual & Pause Controls */}
+      <div className="hero-slideshow-controls" role="group" aria-label="Hero slideshow controls">
+        <button
+          type="button"
+          onClick={goToPrev}
+          aria-label="Previous craft slide"
+          className="hero-control-btn"
+        >
+          <ChevronLeft size={16} />
+        </button>
+
+        <div className="hero-dots-group" role="tablist" aria-label="Select hero slide">
+          {HERO_SLIDES.map((slide, idx) => {
+            const isSelected = idx === activeSlide;
+            return (
+              <button
+                key={slide.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-label={`Slide ${idx + 1}: ${slide.eyebrow}`}
+                onClick={() => setActiveSlide(idx)}
+                className="hero-dot-btn"
+                style={{
+                  width: isSelected ? '26px' : '8px',
+                  backgroundColor: isSelected ? 'var(--color-gold)' : 'rgba(248, 245, 239, 0.45)',
+                }}
+              />
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={goToNext}
+          aria-label="Next craft slide"
+          className="hero-control-btn"
+        >
+          <ChevronRight size={16} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsPaused((p) => !p)}
+          aria-pressed={isPaused}
+          aria-label={isPaused ? 'Resume automatic slideshow' : 'Pause automatic slideshow'}
+          className="hero-control-btn"
+          title={isPaused ? 'Play slideshow' : 'Pause slideshow'}
+        >
+          {isPaused ? <Play size={14} /> : <Pause size={14} />}
+        </button>
+      </div>
+
+      {/* 5. Scroll Indicator */}
       <a
         href="#collections"
         className="hero-scroll-indicator"
-        aria-label="Scroll down to handcrafted collections"
+        aria-label="Scroll down to explore collections"
       >
         <ChevronDown size={18} />
       </a>
 
-      {/* Scoped Responsive Styles & Apple Physical Transitions */}
       <style>{`
-        .hero-immersive-section {
-          position: relative;
-        }
-
         .hero-bg-image {
           position: absolute;
           top: 0;
           bottom: 0;
           right: 0;
-          width: 75%;
-          min-width: 820px;
+          width: 72%;
+          min-width: 580px;
           height: 100%;
           object-fit: cover;
-          object-position: 25% 40%;
+          object-position: 35% 42%;
           z-index: 1;
           pointer-events: none;
+          transition: opacity 0.75s var(--ease-apple), transform 6s ease-out;
         }
 
-        /* Directional gradient matching reference photo: solid deep burgundy on left, smooth fade revealing hands and craft table */
+        .hero-slide-active {
+          opacity: 1;
+          transform: scale(1.03);
+        }
+
+        .hero-slide-inactive {
+          opacity: 0;
+          transform: scale(1);
+        }
+
         .hero-gradient-overlay {
           position: absolute;
           inset: 0;
@@ -149,16 +245,15 @@ export const HeroSection: React.FC = () => {
           pointer-events: none;
           background: linear-gradient(
             90deg,
-            #20060F 0%,
-            #20060F 28%,
-            rgba(32, 6, 15, 0.94) 42%,
-            rgba(32, 6, 15, 0.60) 60%,
-            rgba(32, 6, 15, 0.15) 80%,
-            rgba(32, 6, 15, 0.0) 100%
+            rgba(0, 52, 52, 0.98) 0%,
+            rgba(0, 66, 66, 0.94) 29%,
+            rgba(0, 86, 86, 0.80) 44%,
+            rgba(0, 108, 108, 0.44) 62%,
+            rgba(0, 128, 128, 0.12) 82%,
+            rgba(0, 128, 128, 0.00) 100%
           );
         }
 
-        /* Subtle top atmospheric blend to integrate seamlessly with the header */
         .hero-vignette-overlay {
           position: absolute;
           inset: 0;
@@ -166,38 +261,32 @@ export const HeroSection: React.FC = () => {
           pointer-events: none;
           background: linear-gradient(
             180deg,
-            rgba(28, 5, 13, 0.40) 0%,
-            rgba(28, 5, 13, 0) 20%,
-            rgba(28, 5, 13, 0) 80%,
-            rgba(28, 5, 13, 0.25) 100%
+            rgba(0, 47, 47, 0.34) 0%,
+            rgba(0, 47, 47, 0.00) 18%,
+            rgba(0, 47, 47, 0.00) 76%,
+            rgba(0, 47, 47, 0.32) 100%
           );
         }
 
         .hero-content-wrapper {
           position: relative;
           z-index: 3;
-          max-width: 1440px;
+          max-width: var(--content-max-width);
           width: 100%;
           margin: 0 auto;
-          padding: clamp(48px, 7vh, 88px) clamp(24px, 5vw, 64px) clamp(40px, 6vh, 64px);
+          padding: clamp(32px, 5vh, 64px) var(--content-padding-x) clamp(58px, 8vh, 84px);
           display: flex;
           align-items: center;
         }
 
         .hero-text-block {
-          max-width: 540px;
-          animation: heroFadeIn 0.7s var(--ease-apple) forwards;
+          max-width: 530px;
+          animation: heroFadeIn 0.65s var(--ease-apple) both;
         }
 
         @keyframes heroFadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(12px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(10px); }
+          to   { opacity: 1; transform: translateY(0); }
         }
 
         .hero-eyebrow {
@@ -206,101 +295,54 @@ export const HeroSection: React.FC = () => {
           font-weight: 700;
           letter-spacing: 0.16em;
           text-transform: uppercase;
-          color: #E7D8C5;
+          color: var(--color-gold-light);
           display: inline-flex;
           align-items: center;
           gap: 8px;
+          line-height: 1.3;
         }
 
         .hero-headline {
           font-family: var(--font-serif);
-          font-size: clamp(34px, 4.4vw, 54px);
-          line-height: 1.15;
-          letter-spacing: -0.018em;
+          font-size: clamp(34px, 4.4vw, 56px);
+          line-height: 1.1;
+          letter-spacing: -0.02em;
           font-weight: 500;
-          color: var(--color-ivory);
-          margin-bottom: 20px;
-          text-shadow: 0 2px 24px rgba(0, 0, 0, 0.4);
+          color: #FFFFFF;
+          margin-bottom: 18px;
+          text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
         }
 
         .hero-headline-accent {
-          color: #D4AF37;
+          color: var(--color-gold);
           font-style: italic;
           font-weight: 400;
           display: inline-block;
-          text-shadow: 0 2px 20px rgba(212, 175, 55, 0.3);
         }
 
         .hero-supporting-text {
-          font-size: clamp(14.5px, 1.25vw, 16.5px);
-          line-height: 1.7;
-          color: rgba(250, 248, 245, 0.88);
-          margin-bottom: 36px;
-          max-width: 500px;
-          text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+          font-size: clamp(14.5px, 1.2vw, 16.5px);
+          line-height: 1.72;
+          color: rgba(248, 245, 239, 0.9);
+          margin-bottom: 16px;
+          max-width: 490px;
         }
 
-        .hero-cta-group {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 24px;
-          margin-bottom: 40px;
-        }
-
-        .hero-primary-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          padding: 15px 30px;
-          background-color: #2D0A16;
-          color: var(--color-ivory);
-          text-decoration: none;
-          border-radius: 9999px;
-          font-size: 12px;
-          font-weight: 600;
-          letter-spacing: 0.09em;
-          text-transform: uppercase;
-          border: 1px solid rgba(212, 175, 55, 0.5);
-          box-shadow: 0 4px 18px rgba(18, 3, 8, 0.5);
-          transition: background-color 0.25s var(--ease-apple), border-color 0.25s var(--ease-apple), transform 0.15s var(--ease-apple), box-shadow 0.25s var(--ease-apple);
-        }
-
-        .hero-primary-btn:hover {
-          background-color: var(--color-burgundy-light);
-          border-color: #D4AF37;
-          box-shadow: 0 6px 24px rgba(74, 21, 37, 0.4);
-          transform: translateY(-1px);
-        }
-
-        .hero-primary-btn:hover .hero-arrow-icon {
-          transform: translateX(3px);
-        }
-
-        .hero-secondary-btn {
-          font-size: 12px;
-          font-weight: 600;
-          letter-spacing: 0.09em;
-          text-transform: uppercase;
-          color: var(--color-ivory);
-          text-decoration: none;
-          border-bottom: 1px solid rgba(212, 175, 55, 0.7);
-          padding-bottom: 3px;
-          transition: color 0.2s ease, border-color 0.2s ease;
-        }
-
-        .hero-secondary-btn:hover {
-          color: #E7D8C5;
-          border-color: var(--color-ivory);
+        .hero-slide-caption {
+          font-size: 12.5px;
+          color: var(--color-gold-light);
+          font-style: italic;
+          margin-bottom: 24px;
+          min-height: 20px;
         }
 
         .hero-trust-row {
           display: flex;
           align-items: center;
           flex-wrap: wrap;
-          gap: clamp(14px, 2.5vw, 32px);
-          padding-top: 22px;
-          border-top: 1px solid rgba(197, 168, 128, 0.24);
+          gap: clamp(12px, 2.2vw, 26px);
+          padding-top: 20px;
+          border-top: 1px solid rgba(214, 179, 106, 0.28);
         }
 
         .hero-trust-item {
@@ -317,63 +359,113 @@ export const HeroSection: React.FC = () => {
         }
 
         .hero-trust-text strong {
-          color: var(--color-ivory);
+          color: #FFFFFF;
           display: block;
-          font-weight: 600;
+          font-weight: 700;
         }
 
         .hero-trust-text span {
-          color: rgba(250, 248, 245, 0.72);
+          color: rgba(248, 245, 239, 0.78);
           display: block;
         }
 
         .hero-trust-separator {
           width: 1px;
-          height: 24px;
-          background-color: rgba(197, 168, 128, 0.24);
+          height: 22px;
+          background-color: rgba(214, 179, 106, 0.28);
+          flex-shrink: 0;
+        }
+
+        .hero-slideshow-controls {
+          position: absolute;
+          bottom: 20px;
+          right: clamp(16px, 4vw, 56px);
+          z-index: 4;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 10px;
+          border-radius: 9999px;
+          background-color: rgba(0, 55, 55, 0.68);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          border: 1px solid rgba(214, 179, 106, 0.38);
+        }
+
+        .hero-control-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--color-ivory);
+          transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .hero-control-btn:hover {
+          background-color: rgba(214, 179, 106, 0.22);
+          color: var(--color-gold-light);
+        }
+
+        .hero-dots-group {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 4px;
+        }
+
+        .hero-dot-btn {
+          height: 8px;
+          border-radius: 9999px;
+          transition: width 0.25s var(--ease-apple), background-color 0.25s ease;
         }
 
         .hero-scroll-indicator {
           position: absolute;
-          bottom: 22px;
+          bottom: 20px;
           left: 50%;
           transform: translateX(-50%);
-          width: 36px;
-          height: 36px;
+          width: 34px;
+          height: 34px;
           border-radius: 50%;
-          border: 1px solid rgba(212, 175, 55, 0.45);
-          background-color: rgba(45, 10, 22, 0.45);
+          border: 1px solid rgba(214, 179, 106, 0.45);
+          background-color: rgba(0, 71, 71, 0.55);
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
           display: flex;
           align-items: center;
           justify-content: center;
-          color: #D4AF37;
+          color: var(--color-gold);
           text-decoration: none;
           z-index: 3;
-          transition: all 0.2s ease;
+          transition: background-color 0.2s ease, transform 0.2s ease;
         }
 
         .hero-scroll-indicator:hover {
-          background-color: rgba(74, 21, 37, 0.85);
-          border-color: #E7D8C5;
-          color: var(--color-ivory);
+          background-color: var(--color-teal-deep);
+          color: #FFFFFF;
           transform: translateX(-50%) translateY(2px);
         }
 
-        /* Responsive Breakpoints */
         @media (max-width: 900px) {
+          .hero-bg-image {
+            width: 100%;
+            min-width: unset;
+            object-position: 50% 35%;
+          }
+
           .hero-gradient-overlay {
             background: linear-gradient(
               180deg,
-              rgba(28, 5, 13, 0.92) 0%,
-              rgba(36, 7, 17, 0.86) 60%,
-              rgba(36, 7, 17, 0.70) 100%
+              rgba(0, 52, 52, 0.94) 0%,
+              rgba(0, 68, 68, 0.85) 55%,
+              rgba(0, 71, 71, 0.72) 100%
             );
           }
 
-          .hero-bg-image {
-            object-position: 50% center;
+          .hero-vignette-overlay {
+            display: none;
           }
 
           .hero-text-block {
@@ -383,23 +475,18 @@ export const HeroSection: React.FC = () => {
           .hero-scroll-indicator {
             display: none;
           }
+
+          .hero-slideshow-controls {
+            left: 50%;
+            right: auto;
+            transform: translateX(-50%);
+            bottom: 14px;
+          }
         }
 
         @media (max-width: 640px) {
           .hero-content-wrapper {
-            padding: 44px 20px 56px;
-          }
-
-          .hero-cta-group {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 16px;
-            margin-bottom: 32px;
-          }
-
-          .hero-primary-btn {
-            width: 100%;
-            justify-content: center;
+            padding: 36px 16px 68px;
           }
 
           .hero-trust-separator {
@@ -407,15 +494,15 @@ export const HeroSection: React.FC = () => {
           }
 
           .hero-trust-row {
-            gap: 16px;
+            gap: 14px;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
+          .hero-bg-image,
           .hero-text-block {
             animation: none !important;
-          }
-          .hero-primary-btn:hover {
+            transition: opacity 0.2s ease !important;
             transform: none !important;
           }
         }
@@ -423,4 +510,3 @@ export const HeroSection: React.FC = () => {
     </section>
   );
 };
-

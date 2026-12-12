@@ -283,7 +283,7 @@ export const FeaturedProducts: React.FC = () => {
                         letterSpacing: '0.06em',
                         textTransform: 'uppercase',
                         cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-                        boxShadow: inCart || isOutOfStock ? 'none' : '0 2px 8px rgba(74, 21, 37, 0.16)',
+                        boxShadow: inCart || isOutOfStock ? 'none' : '0 2px 8px rgba(0, 128, 128, 0.16)',
                         transition: 'background-color 0.15s ease, transform 0.1s ease',
                       }}
                     >

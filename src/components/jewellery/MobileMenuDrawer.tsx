@@ -1,56 +1,39 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
 import { NAVIGATION_ITEMS } from '../../data/aarhaJewelsData';
-import { X, Search, MapPin, Mail, Phone, ArrowRight, Shield, Package, MessageCircle, FileText, User } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { PolicyKey } from '../../types/jewellery';
+import { X, Search, MapPin, Phone, ArrowRight, Package, User, Shield } from 'lucide-react';
 
 export const MobileMenuDrawer: React.FC = () => {
   const {
     isMobileMenuOpen,
     setIsMobileMenuOpen,
     setIsSearchOpen,
-    setCurrentView,
-    setIsOrderHistoryOpen,
-    openWhatsAppModal,
+    navigateTo,
     setActivePolicyModal,
     currentCustomer,
     openAuthModal,
+    siteConfig,
   } = useAarhaJewels();
+
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(drawerRef, isMobileMenuOpen);
 
   if (!isMobileMenuOpen) return null;
 
-  const handleNavClick = (href: string, e: React.MouseEvent) => {
+  const handleNavClick = (item: (typeof NAVIGATION_ITEMS)[number]) => {
     setIsMobileMenuOpen(false);
-    if (href === '#contact') {
-      e.preventDefault();
-      openWhatsAppModal();
-    }
-  };
-
-  const handleSearchClick = () => {
-    setIsMobileMenuOpen(false);
-    setIsSearchOpen(true);
-  };
-
-  const handleOpenAdmin = () => {
-    setIsMobileMenuOpen(false);
-    setCurrentView('admin');
-  };
-
-  const handleOpenOrders = () => {
-    setIsMobileMenuOpen(false);
-    setIsOrderHistoryOpen(true);
-  };
-
-  const handleOpenAccount = () => {
-    setIsMobileMenuOpen(false);
-    if (currentCustomer) {
-      setIsOrderHistoryOpen(true);
+    if (item.route === '/shop') {
+      navigateTo({ view: 'shop' });
+    } else if (item.href === '#home') {
+      navigateTo({ view: 'home' });
     } else {
-      openAuthModal('signin');
+      navigateTo({ view: 'home' }, item.href.replace('#', ''));
     }
   };
 
-  const handleOpenPolicy = (key: any) => {
+  const handleOpenPolicy = (key: PolicyKey) => {
     setIsMobileMenuOpen(false);
     setActivePolicyModal(key);
   };
@@ -59,30 +42,19 @@ export const MobileMenuDrawer: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Mobile Navigation Menu"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        overflow: 'hidden',
-      }}
+      aria-label="Mobile navigation menu"
+      className="drawer-overlay"
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.55)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setIsMobileMenuOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Drawer */}
       <div
-        className="animate-drawer-in"
+        ref={drawerRef}
+        tabIndex={-1}
+        className="animate-drawer-in-left"
         style={{
           position: 'fixed',
           top: 0,
@@ -97,18 +69,18 @@ export const MobileMenuDrawer: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '24px',
+          padding: '22px',
           overflowY: 'auto',
+          overscrollBehavior: 'contain',
         }}
       >
         <div>
-          {/* Top Brand & Close */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              paddingBottom: '20px',
+              paddingBottom: '16px',
               borderBottom: '1px solid var(--color-border)',
             }}
           >
@@ -117,8 +89,8 @@ export const MobileMenuDrawer: React.FC = () => {
                 style={{
                   fontFamily: 'var(--font-serif)',
                   fontSize: '20px',
-                  letterSpacing: '0.2em',
-                  color: 'var(--color-burgundy-dark)',
+                  letterSpacing: '0.18em',
+                  color: 'var(--color-teal-deep)',
                   fontWeight: 600,
                   display: 'block',
                 }}
@@ -127,36 +99,34 @@ export const MobileMenuDrawer: React.FC = () => {
               </span>
               <span
                 style={{
-                  fontSize: '8px',
-                  letterSpacing: '0.3em',
+                  fontSize: '8.5px',
+                  letterSpacing: '0.26em',
                   textTransform: 'uppercase',
                   color: 'var(--color-gold-dark)',
+                  fontWeight: 700,
                   display: 'block',
                 }}
               >
-                Handmade Creations
+                Handmade Craft Initiative
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              aria-label="Close menu"
-              style={{
-                padding: '6px',
-                borderRadius: '50%',
-                color: 'var(--color-charcoal-muted)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              aria-label="Close navigation menu"
+              style={{ padding: '6px', borderRadius: '50%', color: 'var(--color-charcoal-muted)' }}
             >
               <X size={18} />
             </button>
           </div>
 
-          {/* Quick Search Button */}
-          <div style={{ paddingTop: '18px', paddingBottom: '10px' }}>
+          <div style={{ paddingTop: '16px', paddingBottom: '8px' }}>
             <button
-              onClick={handleSearchClick}
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                setIsSearchOpen(true);
+              }}
               style={{
                 width: '100%',
                 display: 'flex',
@@ -171,125 +141,145 @@ export const MobileMenuDrawer: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Search size={14} style={{ color: 'var(--color-burgundy)' }} />
-                Search creations...
+                <Search size={14} style={{ color: 'var(--color-teal)' }} aria-hidden="true" />
+                <span>Search creations...</span>
               </span>
-              <ArrowRight size={13} style={{ color: 'var(--color-charcoal-subtle)' }} />
+              <ArrowRight size={13} aria-hidden="true" />
             </button>
           </div>
 
-          {/* Navigation Links */}
-          <nav aria-label="Mobile Navigation" style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '12px 0' }}>
+          <nav aria-label="Mobile navigation links" style={{ display: 'flex', flexDirection: 'column', gap: '2px', padding: '10px 0' }}>
             {NAVIGATION_ITEMS.map((item) => (
-              <a
+              <button
                 key={item.label}
-                href={item.href}
-                onClick={(e) => handleNavClick(item.href, e)}
+                type="button"
+                onClick={() => handleNavClick(item)}
                 style={{
                   fontFamily: 'var(--font-serif)',
-                  fontSize: '17px',
-                  color: 'var(--color-burgundy-dark)',
-                  textDecoration: 'none',
-                  padding: '9px 0',
+                  fontSize: '18px',
+                  color: 'var(--color-teal-deep)',
+                  padding: '10px 0',
                   borderBottom: '1px solid var(--color-border-light)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  textAlign: 'left',
+                  width: '100%',
                 }}
               >
                 <span>{item.label}</span>
-                <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--color-gold-dark)', fontFamily: 'var(--font-sans)' }}>
-                  View
+                <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-gold-dark)', fontFamily: 'var(--font-sans)', fontWeight: 700 }}>
+                  Go
                 </span>
-              </a>
+              </button>
             ))}
           </nav>
 
-          {/* Mobile Admin, Account & Orders Shortcuts */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '12px' }}>
             <button
-              onClick={handleOpenAccount}
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                if (currentCustomer && currentCustomer.role === 'customer') {
+                  navigateTo({ view: 'account' });
+                } else {
+                  openAuthModal('signin');
+                }
+              }}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '10px 14px',
+                padding: '11px 14px',
                 borderRadius: '8px',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-ivory)',
-                fontSize: '12px',
+                fontSize: '12.5px',
                 fontWeight: 600,
                 color: 'var(--color-charcoal)',
               }}
             >
-              <User size={15} style={{ color: 'var(--color-burgundy)' }} />
-              <span>{currentCustomer ? `Account: ${currentCustomer.fullName}` : 'Patron Account / Sign In'}</span>
+              <User size={15} style={{ color: 'var(--color-teal)' }} aria-hidden="true" />
+              <span>{currentCustomer ? `Account: ${currentCustomer.fullName}` : 'Sign In / Create Account'}</span>
             </button>
 
+            {currentCustomer && currentCustomer.role === 'customer' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  navigateTo({ view: 'account' });
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '11px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--color-border)',
+                  backgroundColor: 'var(--color-ivory)',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  color: 'var(--color-charcoal)',
+                }}
+              >
+                <Package size={15} style={{ color: 'var(--color-teal)' }} aria-hidden="true" />
+                <span>My Orders &amp; Tracking</span>
+              </button>
+            )}
+
             <button
-              onClick={handleOpenOrders}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 14px',
-                borderRadius: '8px',
-                border: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-ivory)',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: 'var(--color-charcoal)',
+              type="button"
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                navigateTo({ view: 'admin' });
               }}
-            >
-              <Package size={15} style={{ color: 'var(--color-burgundy)' }} />
-              <span>My Demonstration Orders</span>
-            </button>
-
-            <button
-              onClick={handleOpenAdmin}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '10px 14px',
+                padding: '11px 14px',
                 borderRadius: '8px',
-                border: '1px solid var(--color-gold)',
+                border: '1px solid var(--color-border-gold)',
                 backgroundColor: 'var(--color-beige)',
-                fontSize: '12px',
+                fontSize: '12.5px',
                 fontWeight: 700,
-                color: 'var(--color-burgundy-dark)',
+                color: 'var(--color-teal-deep)',
               }}
             >
-              <Shield size={15} style={{ color: 'var(--color-gold-dark)' }} />
-              <span>Initiative Admin Portal</span>
+              <Shield size={15} style={{ color: 'var(--color-gold-dark)' }} aria-hidden="true" />
+              <span>Staff / Admin Portal</span>
             </button>
           </div>
         </div>
 
-        {/* Policies and Contact */}
         <div style={{ paddingTop: '16px', borderTop: '1px solid var(--color-border)' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '14px', fontSize: '11px' }}>
-            <button onClick={() => handleOpenPolicy('shipping')} style={{ color: 'var(--color-charcoal-muted)', padding: 0 }}>
-              Shipping Policy
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px', fontSize: '11px' }}>
+            <button type="button" onClick={() => handleOpenPolicy('shipping')} style={{ color: 'var(--color-charcoal-muted)' }}>
+              Shipping
             </button>
-            <span>•</span>
-            <button onClick={() => handleOpenPolicy('cancellation')} style={{ color: 'var(--color-burgundy)', fontWeight: 600, padding: 0 }}>
-              No-Cancellation Policy
+            <span aria-hidden="true">•</span>
+            <button type="button" onClick={() => handleOpenPolicy('returns')} style={{ color: 'var(--color-charcoal-muted)' }}>
+              Returns
             </button>
-            <span>•</span>
-            <button onClick={() => handleOpenPolicy('privacy')} style={{ color: 'var(--color-charcoal-muted)', padding: 0 }}>
+            <span aria-hidden="true">•</span>
+            <button type="button" onClick={() => handleOpenPolicy('privacy')} style={{ color: 'var(--color-charcoal-muted)' }}>
               Privacy
+            </button>
+            <span aria-hidden="true">•</span>
+            <button type="button" onClick={() => handleOpenPolicy('grievance')} style={{ color: 'var(--color-teal)', fontWeight: 700 }}>
+              Grievance
             </button>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '11px', color: 'var(--color-charcoal-muted)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <MapPin size={12} style={{ color: 'var(--color-gold-dark)' }} />
-              <span>Community Workshop Hub</span>
+              <MapPin size={12} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
+              <span>{siteConfig.businessAddress}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Phone size={12} style={{ color: 'var(--color-gold-dark)' }} />
-              <span>+91 98470 12345</span>
+              <Phone size={12} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
+              <span>{siteConfig.supportPhone}</span>
             </div>
           </div>
         </div>

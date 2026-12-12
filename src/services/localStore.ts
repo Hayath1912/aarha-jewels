@@ -5,43 +5,97 @@ import {
   CartItem,
   DemoOrderShippingAddress,
   CustomerAccount,
+  CustomerAddress,
+  PaymentSubmission,
+  CustomerEnquiry,
+  EnquiryStatus,
+  SiteRuntimeConfig,
+  PolicyKey,
+  PolicyContent,
 } from '../types/jewellery';
 import {
   DEMO_PRODUCTS,
   INITIAL_DEMO_ORDERS,
   DEFAULT_DELIVERY_CHARGE,
+  POLICIES_DATA,
 } from '../data/aarhaJewelsData';
+import { DEFAULT_SITE_CONFIG } from '../config/siteConfig';
+import {
+  AdminActor,
+  applyOrderStatusTransition,
+  applyPaymentVerificationDecision,
+} from './orderLifecycle';
 
-const PRODUCTS_KEY = 'aarha_jewels_products_v4';
-const ORDERS_KEY = 'aarha_jewels_demo_orders_v3';
-const CART_KEY = 'aarha_jewels_cart_v2';
-const ACCOUNTS_KEY = 'aarha_jewels_accounts_v2';
-const CURRENT_CUSTOMER_KEY = 'aarha_jewels_current_customer_v2';
+const PRODUCTS_KEY = 'aarha_jewels_products_v5';
+const ORDERS_KEY = 'aarha_jewels_orders_v4';
+const CART_KEY = 'aarha_jewels_cart_v3';
+const ACCOUNTS_KEY = 'aarha_jewels_accounts_v3';
+const CURRENT_CUSTOMER_KEY = 'aarha_jewels_current_customer_v3';
+const ENQUIRIES_KEY = 'aarha_jewels_enquiries_v1';
+const SITE_CONFIG_KEY = 'aarha_jewels_site_config_v1';
+const POLICIES_OVERRIDE_KEY = 'aarha_jewels_policies_v1';
+const RESET_TOKENS_KEY = 'aarha_jewels_reset_tokens_v1';
 
-// Helper to format currency
 export function formatCurrencyINR(amount: number): string {
   return '₹' + amount.toLocaleString('en-IN');
 }
 
 /**
- * Products Local Store
+ * Browser Web Crypto SHA-256 salted password hashing (for local pre-Supabase auth only).
+ */
+export async function hashPassword(password: string, existingSalt?: string): Promise<string> {
+  const salt =
+    existingSalt ||
+    Array.from(crypto.getRandomValues(new Uint8Array(12)))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  const encoder = new TextEncoder();
+  const data = encoder.encode(`${salt}::${password}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashHex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `${salt}$${hashHex}`;
+}
+
+export async function verifyPassword(password: string, storedHash?: string): Promise<boolean> {
+  if (!storedHash || !storedHash.includes('$')) return false;
+  const [salt] = storedHash.split('$');
+  const candidate = await hashPassword(password, salt);
+  return candidate === storedHash;
+}
+
+/**
+ * Products Store (with soft-archive support)
  */
 export const localProductStore = {
-  getProducts(): JewelleryProduct[] {
+  getProducts(includeArchived = true): JewelleryProduct[] {
+    let list: JewelleryProduct[] = [];
     try {
       const stored = localStorage.getItem(PRODUCTS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          list = parsed.map((p) => ({
+            ...p,
+            isActive: p.isActive !== false,
+          }));
         }
       }
     } catch (e) {
       console.warn('Could not read products from localStorage, falling back to seed data', e);
     }
-    // Seed initial products
-    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(DEMO_PRODUCTS));
-    return DEMO_PRODUCTS;
+
+    if (list.length === 0) {
+      list = DEMO_PRODUCTS.map((p) => ({ ...p, isActive: p.isActive !== false }));
+      try {
+        localStorage.setItem(PRODUCTS_KEY, JSON.stringify(list));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    return includeArchived ? list : list.filter((p) => p.isActive !== false);
   },
 
   saveProducts(products: JewelleryProduct[]): void {
@@ -53,14 +107,18 @@ export const localProductStore = {
   },
 
   addProduct(newProduct: Omit<JewelleryProduct, 'id'>): JewelleryProduct {
-    const products = this.getProducts();
-    const id = `prod-custom-${Date.now()}`;
+    const products = this.getProducts(true);
+    const id = `prod-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+    const now = new Date().toISOString();
     const productWithId: JewelleryProduct = {
       ...newProduct,
       id,
+      isActive: newProduct.isActive !== false,
       formattedPrice: formatCurrencyINR(newProduct.price),
       isDemonstration: true,
-      sku: newProduct.sku || `ARH-ATELIER-${Math.floor(100 + Math.random() * 900)}`,
+      sku: newProduct.sku?.trim() || `ARH-${Math.floor(1000 + Math.random() * 9000)}`,
+      createdAt: now,
+      updatedAt: now,
     };
     const updated = [productWithId, ...products];
     this.saveProducts(updated);
@@ -68,17 +126,22 @@ export const localProductStore = {
   },
 
   updateProduct(id: string, updates: Partial<JewelleryProduct>): JewelleryProduct | null {
-    const products = this.getProducts();
+    const products = this.getProducts(true);
     const index = products.findIndex((p) => p.id === id);
     if (index === -1) return null;
 
     const existing = products[index];
     const newPrice = updates.price !== undefined ? updates.price : existing.price;
+    const nextIsActive = updates.isActive !== undefined ? updates.isActive : existing.isActive;
+
     const updatedProduct: JewelleryProduct = {
       ...existing,
       ...updates,
+      isActive: nextIsActive,
+      archivedAt: nextIsActive ? undefined : updates.archivedAt || existing.archivedAt || new Date().toISOString(),
       price: newPrice,
       formattedPrice: formatCurrencyINR(newPrice),
+      updatedAt: new Date().toISOString(),
     };
 
     products[index] = updatedProduct;
@@ -86,16 +149,37 @@ export const localProductStore = {
     return updatedProduct;
   },
 
-  deleteProduct(id: string): boolean {
-    const products = this.getProducts();
+  archiveProduct(id: string): JewelleryProduct | null {
+    return this.updateProduct(id, { isActive: false, archivedAt: new Date().toISOString() });
+  },
+
+  restoreProduct(id: string): JewelleryProduct | null {
+    return this.updateProduct(id, { isActive: true, archivedAt: undefined });
+  },
+
+  deleteProductIfUnordered(id: string): { deleted: boolean; archivedInstead?: boolean; reason?: string } {
+    const orders = localOrderStore.getAllOrders();
+    const appearsInOrder = orders.some((o) => o.items.some((it) => it.productId === id));
+    if (appearsInOrder) {
+      this.archiveProduct(id);
+      return {
+        deleted: false,
+        archivedInstead: true,
+        reason: 'Product appears in historical orders and was archived instead of permanently deleted.',
+      };
+    }
+
+    const products = this.getProducts(true);
     const filtered = products.filter((p) => p.id !== id);
-    if (filtered.length === products.length) return false;
+    if (filtered.length === products.length) {
+      return { deleted: false, reason: 'Product not found.' };
+    }
     this.saveProducts(filtered);
-    return true;
+    return { deleted: true };
   },
 
   adjustStock(id: string, delta: number): JewelleryProduct | null {
-    const products = this.getProducts();
+    const products = this.getProducts(true);
     const target = products.find((p) => p.id === id);
     if (!target) return null;
     const nextQty = Math.max(0, target.quantity + delta);
@@ -104,7 +188,7 @@ export const localProductStore = {
 };
 
 /**
- * Customer Account Local Store
+ * Customer & Admin Account Local Store (strict password verification & role separation)
  */
 export const localAccountStore = {
   getAccounts(): CustomerAccount[] {
@@ -112,21 +196,44 @@ export const localAccountStore = {
       const stored = localStorage.getItem(ACCOUNTS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((a) => ({
+            ...a,
+            role: a.role === 'admin' ? 'admin' : 'customer',
+            addresses: Array.isArray(a.addresses) ? a.addresses : [],
+          }));
+        }
       }
     } catch (e) {
       console.warn('Failed to parse accounts from localStorage', e);
     }
-    return [
+
+    const seeded: CustomerAccount[] = [
       {
         id: 'acc-demo-1',
-        fullName: 'Radhika Varma',
-        email: 'radhika.varma@example.com',
-        phone: '+91 98470 12345',
-        createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+        fullName: 'Sample Supporter [Demo]',
+        email: 'sample.supporter@example.com',
+        phone: '+91 90000 00001',
+        role: 'customer',
+        createdAt: '2026-10-01T10:00:00.000Z',
         savedCart: [],
+        addresses: [
+          {
+            id: 'addr-demo-1',
+            label: 'Home',
+            fullName: 'Sample Supporter [Demo]',
+            phone: '+91 90000 00001',
+            addressLine1: 'Sample Street Address Line 1',
+            city: 'Sample City',
+            state: 'Sample State',
+            pincode: '600001',
+            isDefault: true,
+          },
+        ],
       },
     ];
+    this.saveAccounts(seeded);
+    return seeded;
   },
 
   saveAccounts(accounts: CustomerAccount[]): void {
@@ -137,11 +244,18 @@ export const localAccountStore = {
     }
   },
 
-  getCurrentCustomer(): CustomerAccount | null {
+  hasAnyAdmin(): boolean {
+    return this.getAccounts().some((a) => a.role === 'admin');
+  },
+
+  getCurrentAccount(): CustomerAccount | null {
     try {
       const stored = localStorage.getItem(CURRENT_CUSTOMER_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored) as CustomerAccount;
+        // Re-fetch authoritative record from ACCOUNTS_KEY
+        const live = this.getAccounts().find((a) => a.id === parsed.id);
+        return live || null;
       }
     } catch (e) {
       console.warn('Failed to parse current customer', e);
@@ -149,10 +263,12 @@ export const localAccountStore = {
     return null;
   },
 
-  setCurrentCustomer(customer: CustomerAccount | null): void {
+  setCurrentAccount(account: CustomerAccount | null): void {
     try {
-      if (customer) {
-        localStorage.setItem(CURRENT_CUSTOMER_KEY, JSON.stringify(customer));
+      if (account) {
+        // Store session reference without passwordHash
+        const { passwordHash: _omitted, ...safeSession } = account;
+        localStorage.setItem(CURRENT_CUSTOMER_KEY, JSON.stringify(safeSession));
       } else {
         localStorage.removeItem(CURRENT_CUSTOMER_KEY);
       }
@@ -161,89 +277,290 @@ export const localAccountStore = {
     }
   },
 
-  register(data: {
+  async registerCustomer(data: {
     fullName: string;
     email: string;
+    password: string;
     phone?: string;
-  }): { success: boolean; customer?: CustomerAccount; error?: string } {
+  }): Promise<{ success: boolean; customer?: CustomerAccount; error?: string }> {
     const trimmedEmail = data.email.trim().toLowerCase();
-    const accounts = this.getAccounts();
-
-    const existing = accounts.find((a) => a.email.toLowerCase() === trimmedEmail);
-    if (existing) {
-      // Set as logged in if account already exists
-      this.setCurrentCustomer(existing);
-      return { success: true, customer: existing };
+    if (!data.fullName.trim()) return { success: false, error: 'Full name is required.' };
+    if (!trimmedEmail) return { success: false, error: 'Email address is required.' };
+    if (data.password.length < 8) {
+      return { success: false, error: 'Password must be at least 8 characters.' };
     }
 
+    const accounts = this.getAccounts();
+    const existing = accounts.find((a) => a.email.toLowerCase() === trimmedEmail);
+    if (existing) {
+      return {
+        success: false,
+        error: 'An account with this email already exists. Please sign in instead.',
+      };
+    }
+
+    const passwordHash = await hashPassword(data.password);
     const newCustomer: CustomerAccount = {
       id: `acc-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       fullName: data.fullName.trim(),
       email: trimmedEmail,
       phone: data.phone?.trim() || '',
+      passwordHash,
+      role: 'customer',
       createdAt: new Date().toISOString(),
       savedCart: [],
+      addresses: [],
     };
 
-    const updated = [newCustomer, ...accounts];
-    this.saveAccounts(updated);
-    this.setCurrentCustomer(newCustomer);
+    this.saveAccounts([newCustomer, ...accounts]);
+    this.setCurrentAccount(newCustomer);
     return { success: true, customer: newCustomer };
   },
 
-  login(email: string): { success: boolean; customer?: CustomerAccount; error?: string } {
-    const trimmedEmail = email.trim().toLowerCase();
-    const accounts = this.getAccounts();
-    const customer = accounts.find((a) => a.email.toLowerCase() === trimmedEmail);
-
-    if (!customer) {
-      // For smooth demonstration, auto-create account if not found
-      return this.register({
-        fullName: trimmedEmail.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        email: trimmedEmail,
-      });
+  async setupInitialAdmin(data: {
+    fullName: string;
+    email: string;
+    password: string;
+  }): Promise<{ success: boolean; admin?: CustomerAccount; error?: string }> {
+    if (this.hasAnyAdmin()) {
+      return {
+        success: false,
+        error: 'An administrator account already exists. Please sign in with your administrator credentials.',
+      };
+    }
+    const trimmedEmail = data.email.trim().toLowerCase();
+    if (!data.fullName.trim() || !trimmedEmail || data.password.length < 8) {
+      return { success: false, error: 'Name, valid email, and password (8+ chars) are required.' };
     }
 
-    this.setCurrentCustomer(customer);
-    return { success: true, customer };
+    const accounts = this.getAccounts();
+    if (accounts.some((a) => a.email.toLowerCase() === trimmedEmail)) {
+      return { success: false, error: 'This email is already registered as a customer account.' };
+    }
+
+    const passwordHash = await hashPassword(data.password);
+    const newAdmin: CustomerAccount = {
+      id: `admin-${Date.now()}`,
+      fullName: data.fullName.trim(),
+      email: trimmedEmail,
+      role: 'admin',
+      passwordHash,
+      createdAt: new Date().toISOString(),
+      savedCart: [],
+      addresses: [],
+    };
+
+    this.saveAccounts([newAdmin, ...accounts]);
+    this.setCurrentAccount(newAdmin);
+    return { success: true, admin: newAdmin };
+  },
+
+  async login(
+    email: string,
+    password: string,
+    requiredRole?: 'customer' | 'admin'
+  ): Promise<{ success: boolean; customer?: CustomerAccount; error?: string }> {
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      return { success: false, error: 'Email and password are required.' };
+    }
+
+    const accounts = this.getAccounts();
+    const account = accounts.find((a) => a.email.toLowerCase() === trimmedEmail);
+    if (!account) {
+      return { success: false, error: 'Invalid email or password.' };
+    }
+
+    if (!account.passwordHash) {
+      return {
+        success: false,
+        error: 'This sample account does not have a password configured. Please register a new account or reset password.',
+      };
+    }
+
+    const valid = await verifyPassword(password, account.passwordHash);
+    if (!valid) {
+      return { success: false, error: 'Invalid email or password.' };
+    }
+
+    if (requiredRole === 'admin' && account.role !== 'admin') {
+      return {
+        success: false,
+        error: 'Access denied. Administrator permissions are required for this portal.',
+      };
+    }
+
+    this.setCurrentAccount(account);
+    return { success: true, customer: account };
+  },
+
+  requestPasswordReset(email: string): { success: boolean; demoCode?: string; error?: string } {
+    const trimmedEmail = email.trim().toLowerCase();
+    const accounts = this.getAccounts();
+    const exists = accounts.some((a) => a.email.toLowerCase() === trimmedEmail);
+    if (!exists) {
+      return { success: false, error: 'No account found with that email address.' };
+    }
+    const demoCode = String(Math.floor(100000 + Math.random() * 900000));
+    try {
+      const tokens = JSON.parse(localStorage.getItem(RESET_TOKENS_KEY) || '{}');
+      tokens[trimmedEmail] = { code: demoCode, expiresAt: Date.now() + 15 * 60 * 1000 };
+      localStorage.setItem(RESET_TOKENS_KEY, JSON.stringify(tokens));
+    } catch {
+      // ignore
+    }
+    return { success: true, demoCode };
+  },
+
+  async resetPasswordWithCode(
+    email: string,
+    code: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const trimmedEmail = email.trim().toLowerCase();
+    if (newPassword.length < 8) {
+      return { success: false, error: 'New password must be at least 8 characters.' };
+    }
+
+    let tokens: Record<string, { code: string; expiresAt: number }> = {};
+    try {
+      tokens = JSON.parse(localStorage.getItem(RESET_TOKENS_KEY) || '{}');
+    } catch {
+      tokens = {};
+    }
+
+    const entry = tokens[trimmedEmail];
+    if (!entry || entry.code !== code.trim() || Date.now() > entry.expiresAt) {
+      return { success: false, error: 'Invalid or expired verification code.' };
+    }
+
+    const accounts = this.getAccounts();
+    const idx = accounts.findIndex((a) => a.email.toLowerCase() === trimmedEmail);
+    if (idx === -1) {
+      return { success: false, error: 'Account not found.' };
+    }
+
+    accounts[idx] = {
+      ...accounts[idx],
+      passwordHash: await hashPassword(newPassword),
+    };
+    this.saveAccounts(accounts);
+
+    delete tokens[trimmedEmail];
+    try {
+      localStorage.setItem(RESET_TOKENS_KEY, JSON.stringify(tokens));
+    } catch {
+      // ignore
+    }
+    return { success: true };
+  },
+
+  async changePassword(
+    accountId: string,
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> {
+    if (newPassword.length < 8) {
+      return { success: false, error: 'New password must be at least 8 characters.' };
+    }
+    const accounts = this.getAccounts();
+    const idx = accounts.findIndex((a) => a.id === accountId);
+    if (idx === -1) return { success: false, error: 'Account not found.' };
+
+    const account = accounts[idx];
+    if (account.passwordHash) {
+      const ok = await verifyPassword(currentPassword, account.passwordHash);
+      if (!ok) return { success: false, error: 'Current password is incorrect.' };
+    }
+
+    accounts[idx] = {
+      ...account,
+      passwordHash: await hashPassword(newPassword),
+    };
+    this.saveAccounts(accounts);
+    this.setCurrentAccount(accounts[idx]);
+    return { success: true };
+  },
+
+  updateProfile(accountId: string, updates: { fullName: string; phone?: string }): CustomerAccount | null {
+    const accounts = this.getAccounts();
+    const idx = accounts.findIndex((a) => a.id === accountId);
+    if (idx === -1) return null;
+
+    const updated: CustomerAccount = {
+      ...accounts[idx],
+      fullName: updates.fullName.trim() || accounts[idx].fullName,
+      phone: updates.phone !== undefined ? updates.phone.trim() : accounts[idx].phone,
+    };
+    accounts[idx] = updated;
+    this.saveAccounts(accounts);
+    if (this.getCurrentAccount()?.id === accountId) {
+      this.setCurrentAccount(updated);
+    }
+    return updated;
+  },
+
+  saveAddresses(accountId: string, addresses: CustomerAddress[]): CustomerAccount | null {
+    const accounts = this.getAccounts();
+    const idx = accounts.findIndex((a) => a.id === accountId);
+    if (idx === -1) return null;
+
+    const updated: CustomerAccount = {
+      ...accounts[idx],
+      addresses,
+    };
+    accounts[idx] = updated;
+    this.saveAccounts(accounts);
+    if (this.getCurrentAccount()?.id === accountId) {
+      this.setCurrentAccount(updated);
+    }
+    return updated;
   },
 
   updateSavedCart(customerId: string, cart: CartItem[]): void {
     const accounts = this.getAccounts();
-    const index = accounts.findIndex((a) => a.id === customerId);
-    if (index !== -1) {
-      accounts[index] = { ...accounts[index], savedCart: cart };
+    const idx = accounts.findIndex((a) => a.id === customerId);
+    if (idx !== -1) {
+      accounts[idx] = { ...accounts[idx], savedCart: cart };
       this.saveAccounts(accounts);
-      const current = this.getCurrentCustomer();
+      const current = this.getCurrentAccount();
       if (current && current.id === customerId) {
-        this.setCurrentCustomer({ ...current, savedCart: cart });
+        this.setCurrentAccount(accounts[idx]);
       }
     }
   },
 
   logout(): void {
-    this.setCurrentCustomer(null);
+    this.setCurrentAccount(null);
   },
 };
 
 /**
- * Orders Local Store (Demonstration Orders)
+ * Orders Store (strict ownership filtering + manual payment proof + validated status lifecycle)
  */
 export const localOrderStore = {
-  getOrders(): DemoOrder[] {
+  getAllOrders(): DemoOrder[] {
     try {
       const stored = localStorage.getItem(ORDERS_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
-      console.warn('Could not read orders from localStorage, using initial demo orders', e);
+      console.warn('Could not read orders from localStorage', e);
     }
-    localStorage.setItem(ORDERS_KEY, JSON.stringify(INITIAL_DEMO_ORDERS));
+    try {
+      localStorage.setItem(ORDERS_KEY, JSON.stringify(INITIAL_DEMO_ORDERS));
+    } catch {
+      // ignore
+    }
     return INITIAL_DEMO_ORDERS;
+  },
+
+  getOrdersForCustomer(customer: CustomerAccount | null): DemoOrder[] {
+    if (!customer) return [];
+    const all = this.getAllOrders();
+    return all.filter((o) => o.customerId === customer.id);
   },
 
   saveOrders(orders: DemoOrder[]): void {
@@ -260,24 +577,22 @@ export const localOrderStore = {
     subtotal: number;
     deliveryCharge?: number;
     policyAcknowledged: boolean;
-    customer?: CustomerAccount | null;
+    customer: CustomerAccount;
   }): DemoOrder {
-    const orders = this.getOrders();
+    const orders = this.getAllOrders();
     const orderSuffix = Math.floor(1000 + Math.random() * 9000);
     const orderNumber = `ARH-2026-${orderSuffix}`;
-    const id = `ord-demo-${Date.now()}`;
+    const id = `ord-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
     const deliveryCharge = params.deliveryCharge ?? DEFAULT_DELIVERY_CHARGE;
     const grandTotal = params.subtotal + deliveryCharge;
     const createdAt = new Date().toISOString();
-    // 15-minute temporary reservation window
-    const reservationExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
     const newOrder: DemoOrder = {
       id,
       orderNumber,
       createdAt,
-      customerId: params.customer?.id,
-      customerEmail: params.customer?.email || params.shippingAddress.email,
+      customerId: params.customer.id,
+      customerEmail: params.customer.email,
       shippingAddress: params.shippingAddress,
       items: params.cartItems.map((ci) => ({
         productId: ci.product.id,
@@ -287,28 +602,32 @@ export const localOrderStore = {
         quantity: ci.quantity,
         selectedSize: ci.selectedSize || ci.product.size,
         category: ci.product.category,
+        sku: ci.product.sku,
       })),
       subtotal: params.subtotal,
       deliveryCharge,
       grandTotal,
       policyAcknowledged: params.policyAcknowledged,
+      policyAcknowledgedAt: createdAt,
       status: 'Pending Payment',
+      paymentStatus: 'Awaiting Payment',
+      paymentVerification: {
+        status: 'Awaiting Payment',
+        history: [],
+      },
       statusHistory: [
         {
           status: 'Pending Payment',
           timestamp: createdAt,
-          note: 'Demonstration inquiry placed with 15-minute temporary stock reservation (Pending Payment).',
+          note: 'Order placed. Awaiting manual payment & proof submission.',
         },
       ],
-      reservationExpiresAt,
-      paymentStatus: 'Pending (Simulated)',
       isDemonstration: true,
     };
 
-    const updated = [newOrder, ...orders];
-    this.saveOrders(updated);
+    this.saveOrders([newOrder, ...orders]);
 
-    // Decrement stock in local catalogue for ordered items (simulated reservation hold)
+    // Decrement stock cleanly
     params.cartItems.forEach((ci) => {
       localProductStore.adjustStock(ci.product.id, -ci.quantity);
     });
@@ -316,118 +635,90 @@ export const localOrderStore = {
     return newOrder;
   },
 
-  expireReservation(orderId: string): DemoOrder | null {
-    const orders = this.getOrders();
+  submitPaymentProof(orderId: string, customerId: string, submission: PaymentSubmission): { order?: DemoOrder; error?: string } {
+    const orders = this.getAllOrders();
     const index = orders.findIndex((o) => o.id === orderId);
-    if (index === -1) return null;
+    if (index === -1) return { error: 'Order not found.' };
 
     const existing = orders[index];
-    if (existing.status !== 'Pending Payment') return existing;
-
-    // Release mock reserved stock back to catalogue
-    existing.items.forEach((item) => {
-      localProductStore.adjustStock(item.productId, item.quantity);
-    });
+    if (existing.customerId !== customerId) {
+      return { error: 'Unauthorized: You can only submit payment details for your own orders.' };
+    }
+    if (existing.status !== 'Pending Payment' && existing.status !== 'Payment Failed') {
+      return { error: `Payment proof cannot be submitted while order is "${existing.status}".` };
+    }
 
     const updatedOrder: DemoOrder = {
       ...existing,
-      status: 'Reservation Expired',
-      paymentStatus: 'Expired (Simulated)',
+      status: 'Pending Payment',
+      paymentStatus: 'Verification Pending',
+      paymentSubmission: submission,
+      paymentVerification: {
+        ...(existing.paymentVerification || { status: 'Verification Pending', history: [] }),
+        status: 'Verification Pending',
+      },
       statusHistory: [
         ...existing.statusHistory,
         {
-          status: 'Reservation Expired',
-          timestamp: new Date().toISOString(),
-          note: '15-minute stock reservation expired. Reserved handcrafted pieces returned to available stock.',
+          status: 'Pending Payment',
+          timestamp: submission.submittedAt,
+          note: `Customer submitted payment reference "${submission.referenceId}"${submission.proofFileName ? ` with proof (${submission.proofFileName})` : ''}. Pending admin verification.`,
         },
       ],
     };
 
     orders[index] = updatedOrder;
     this.saveOrders(orders);
-    return updatedOrder;
+    return { order: updatedOrder };
   },
 
-  confirmPayment(orderId: string): DemoOrder | null {
-    const orders = this.getOrders();
+  verifyPaymentAsAdmin(
+    orderId: string,
+    decision: 'verify' | 'fail',
+    actor: AdminActor,
+    reason?: string
+  ): { order?: DemoOrder; error?: string } {
+    const orders = this.getAllOrders();
     const index = orders.findIndex((o) => o.id === orderId);
-    if (index === -1) return null;
+    if (index === -1) return { error: 'Order not found.' };
 
-    const existing = orders[index];
-    const updatedOrder: DemoOrder = {
-      ...existing,
-      status: 'Atelier Processing',
-      paymentStatus: 'Completed (Simulated)',
-      statusHistory: [
-        ...existing.statusHistory,
-        {
-          status: 'Atelier Processing',
-          timestamp: new Date().toISOString(),
-          note: 'Payment verified (simulated). Transferred to workshop production.',
-        },
-      ],
-    };
+    const res = applyPaymentVerificationDecision(orders[index], decision, actor, reason);
+    if (res.error || !res.order) return { error: res.error };
 
-    orders[index] = updatedOrder;
+    orders[index] = res.order;
     this.saveOrders(orders);
-    return updatedOrder;
+    return { order: res.order };
   },
 
-  linkGuestOrderToCustomer(orderId: string, customerId: string, customerEmail: string): DemoOrder | null {
-    const orders = this.getOrders();
-    const index = orders.findIndex((o) => o.id === orderId);
-    if (index === -1) return null;
-
-    const existing = orders[index];
-    const updatedOrder: DemoOrder = {
-      ...existing,
-      customerId,
-      customerEmail,
-      statusHistory: [
-        ...existing.statusHistory,
-        {
-          status: existing.status,
-          timestamp: new Date().toISOString(),
-          note: `Demonstration order linked to newly registered patron account (${customerEmail}).`,
-        },
-      ],
-    };
-
-    orders[index] = updatedOrder;
-    this.saveOrders(orders);
-    return updatedOrder;
-  },
-
-  updateOrderStatus(
+  updateOrderStatusAsAdmin(
     orderId: string,
     newStatus: DemoOrderStatus,
-    adminNote?: string
-  ): DemoOrder | null {
-    const orders = this.getOrders();
+    actor: AdminActor,
+    reason?: string
+  ): { order?: DemoOrder; error?: string } {
+    const orders = this.getAllOrders();
     const index = orders.findIndex((o) => o.id === orderId);
-    if (index === -1) return null;
+    if (index === -1) return { error: 'Order not found.' };
 
-    const existing = orders[index];
-    const historyItem = {
-      status: newStatus,
-      timestamp: new Date().toISOString(),
-      note: adminNote || `Status updated to ${newStatus} by Atelier Concierge.`,
-    };
+    const prevStatus = orders[index].status;
+    const res = applyOrderStatusTransition(orders[index], newStatus, actor, reason);
+    if (res.error || !res.order) return { error: res.error };
 
-    const updatedOrder: DemoOrder = {
-      ...existing,
-      status: newStatus,
-      statusHistory: [...existing.statusHistory, historyItem],
-    };
+    // Release stock back if transitioning into Cancelled from a non-cancelled/non-refunded state
+    if (newStatus === 'Cancelled' && prevStatus !== 'Cancelled' && prevStatus !== 'Refunded') {
+      res.order.items.forEach((item) => {
+        localProductStore.adjustStock(item.productId, item.quantity);
+      });
+    }
 
-    orders[index] = updatedOrder;
+    orders[index] = res.order;
     this.saveOrders(orders);
-    return updatedOrder;
+    return { order: res.order };
   },
 };
 
 /**
- * Cart Local Store
+ * Guest Cart Local Store
  */
 export const localCartStore = {
   getCart(): CartItem[] {
@@ -435,14 +726,11 @@ export const localCartStore = {
       const stored = localStorage.getItem(CART_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
       console.warn('Failed to parse cart from localStorage', e);
     }
-    // Clean initial cart for guest shopping
     return [];
   },
 
@@ -464,15 +752,112 @@ export const localCartStore = {
 };
 
 /**
- * Full State Reset Utility (for QA & Client Demonstration)
+ * Customer Enquiries Store
+ */
+export const localEnquiryStore = {
+  getEnquiries(): CustomerEnquiry[] {
+    try {
+      const stored = localStorage.getItem(ENQUIRIES_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {
+      console.warn('Failed to read enquiries', e);
+    }
+    return [];
+  },
+
+  addEnquiry(data: Omit<CustomerEnquiry, 'id' | 'status' | 'createdAt'>): CustomerEnquiry {
+    const list = this.getEnquiries();
+    const created: CustomerEnquiry = {
+      ...data,
+      id: `enq-${Date.now()}`,
+      status: 'New',
+      createdAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(ENQUIRIES_KEY, JSON.stringify([created, ...list]));
+    } catch (e) {
+      console.error('Failed to save enquiry', e);
+    }
+    return created;
+  },
+
+  updateEnquiry(id: string, status: EnquiryStatus, adminNote?: string): CustomerEnquiry | null {
+    const list = this.getEnquiries();
+    const idx = list.findIndex((e) => e.id === id);
+    if (idx === -1) return null;
+    list[idx] = { ...list[idx], status, adminNote: adminNote ?? list[idx].adminNote };
+    try {
+      localStorage.setItem(ENQUIRIES_KEY, JSON.stringify(list));
+    } catch (e) {
+      console.error('Failed to update enquiry', e);
+    }
+    return list[idx];
+  },
+};
+
+/**
+ * Site Runtime Config & Policy Overrides Store (for Admin Config UI)
+ */
+export const localSiteConfigStore = {
+  getConfig(): SiteRuntimeConfig {
+    try {
+      const stored = localStorage.getItem(SITE_CONFIG_KEY);
+      if (stored) {
+        return { ...DEFAULT_SITE_CONFIG, ...JSON.parse(stored) };
+      }
+    } catch (e) {
+      console.warn('Failed to read site config', e);
+    }
+    return DEFAULT_SITE_CONFIG;
+  },
+
+  saveConfig(config: SiteRuntimeConfig): SiteRuntimeConfig {
+    try {
+      localStorage.setItem(SITE_CONFIG_KEY, JSON.stringify(config));
+    } catch (e) {
+      console.error('Failed to save site config', e);
+    }
+    return config;
+  },
+
+  getPolicies(): Record<PolicyKey, PolicyContent> {
+    try {
+      const stored = localStorage.getItem(POLICIES_OVERRIDE_KEY);
+      if (stored) {
+        return { ...POLICIES_DATA, ...JSON.parse(stored) };
+      }
+    } catch (e) {
+      console.warn('Failed to read policy overrides', e);
+    }
+    return POLICIES_DATA;
+  },
+
+  savePolicy(key: PolicyKey, content: PolicyContent): Record<PolicyKey, PolicyContent> {
+    const all = this.getPolicies();
+    const updated = { ...all, [key]: content };
+    try {
+      localStorage.setItem(POLICIES_OVERRIDE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to save policy override', e);
+    }
+    return updated;
+  },
+};
+
+/**
+ * Full Demonstration State Reset (Preserves admin session only if requested; resets catalogue/orders/cart)
  */
 export function resetDemonstrationState(): void {
   try {
     localStorage.removeItem(PRODUCTS_KEY);
     localStorage.removeItem(ORDERS_KEY);
     localStorage.removeItem(CART_KEY);
-    localStorage.removeItem(ACCOUNTS_KEY);
-    localStorage.removeItem(CURRENT_CUSTOMER_KEY);
+    localStorage.removeItem(ENQUIRIES_KEY);
+    localStorage.removeItem(SITE_CONFIG_KEY);
+    localStorage.removeItem(POLICIES_OVERRIDE_KEY);
   } catch (e) {
     console.error('Failed to clear localStorage keys', e);
   }

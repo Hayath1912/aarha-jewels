@@ -1,36 +1,59 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
-import { mockWhatsAppConcierge } from '../../services/backendAdapters';
-import { X, MessageCircle, Copy, Check, ExternalLink, ShieldCheck, AlertCircle } from 'lucide-react';
+import { localWhatsAppSupport } from '../../services/backendAdapters';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { X, MessageCircle, Copy, Check, ExternalLink, AlertCircle } from 'lucide-react';
 
 export const WhatsAppModal: React.FC = () => {
-  const { isWhatsAppModalOpen, setIsWhatsAppModalOpen, whatsAppInquiryDetails, addToast } = useAarhaJewels();
-  const [inquiryType, setInquiryType] = useState<'bespoke' | 'sizing' | 'order' | 'general'>(
-    whatsAppInquiryDetails.type || 'general'
-  );
+  const {
+    isWhatsAppModalOpen,
+    setIsWhatsAppModalOpen,
+    whatsAppInquiryDetails,
+    siteConfig,
+    addToast,
+  } = useAarhaJewels();
+
+  const [inquiryType, setInquiryType] = useState<'craft' | 'sizing' | 'order' | 'general'>('general');
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, isWhatsAppModalOpen);
+
+  // Sync inquiryType whenever modal opens with new context details
+  useEffect(() => {
+    if (isWhatsAppModalOpen) {
+      setInquiryType(whatsAppInquiryDetails.type || 'general');
+      setCopied(false);
+    }
+  }, [isWhatsAppModalOpen, whatsAppInquiryDetails.type, whatsAppInquiryDetails.ref, whatsAppInquiryDetails.title]);
 
   if (!isWhatsAppModalOpen) return null;
 
-  const inquiryUrl = mockWhatsAppConcierge.generateConciergeLink({
+  const { url: supportUrl, message: textParam } = localWhatsAppSupport.generateSupportLink({
+    phoneDigits: siteConfig.whatsappDigits,
     inquiryType,
     orderNumber: whatsAppInquiryDetails.ref,
     productName: whatsAppInquiryDetails.title,
   });
 
-  // Extract decoded message
-  const urlObj = new URL(inquiryUrl);
-  const textParam = urlObj.searchParams.get('text') || '';
-
   const handleCopy = () => {
-    navigator.clipboard.writeText(textParam);
+    navigator.clipboard?.writeText(textParam);
     setCopied(true);
-    addToast('Message Copied', 'Concierge inquiry message copied to clipboard.', 'success');
-    setTimeout(() => setCopied(false), 2400);
+    addToast('Message Copied', 'Support enquiry text copied to clipboard.', 'success');
+    window.setTimeout(() => setCopied(false), 2400);
   };
 
   const handleOpenWhatsApp = () => {
-    window.open(inquiryUrl, '_blank', 'noopener,noreferrer');
+    if (!supportUrl) {
+      handleCopy();
+      addToast(
+        'WhatsApp Number Pending',
+        'Official WhatsApp Business digits are pending client confirmation. Your message has been copied—please use our Contact form below.',
+        'info'
+      );
+      return;
+    }
+    window.open(supportUrl, '_blank', 'noopener,noreferrer');
     setIsWhatsAppModalOpen(false);
   };
 
@@ -39,53 +62,29 @@ export const WhatsAppModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="whatsapp-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1050,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
+      className="modal-overlay"
+      style={{ zIndex: 1050 }}
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.65)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setIsWhatsAppModalOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Modal Card */}
       <div
-        className="animate-scale-up"
-        style={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: '520px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-modal)',
-          zIndex: 1051,
-          padding: '28px',
-          overflow: 'hidden',
-        }}
+        ref={dialogRef}
+        tabIndex={-1}
+        className="modal-card animate-scale-up"
+        style={{ maxWidth: '520px', padding: '26px' }}
       >
-        {/* Close Button */}
         <button
+          type="button"
           onClick={() => setIsWhatsAppModalOpen(false)}
-          aria-label="Close concierge contact modal"
+          aria-label="Close WhatsApp enquiry modal"
           style={{
             position: 'absolute',
-            top: '18px',
-            right: '18px',
+            top: '16px',
+            right: '16px',
             width: '32px',
             height: '32px',
             borderRadius: '50%',
@@ -99,52 +98,35 @@ export const WhatsAppModal: React.FC = () => {
           <X size={16} />
         </button>
 
-        {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
           <div
             style={{
               width: '42px',
               height: '42px',
               borderRadius: '50%',
-              backgroundColor: '#25D366',
+              backgroundColor: '#15803d',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: '#FFFFFF',
-              boxShadow: '0 4px 12px rgba(37, 211, 102, 0.25)',
             }}
+            aria-hidden="true"
           >
-            <MessageCircle size={22} />
+            <MessageCircle size={20} />
           </div>
           <div>
-            <span
-              style={{
-                fontSize: '10px',
-                fontWeight: 700,
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-                color: 'var(--color-gold-dark)',
-                display: 'block',
-              }}
-            >
-              Direct Initiative Desk
+            <span style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--color-gold-dark)', display: 'block' }}>
+              Customer Support Desk
             </span>
-            <h3
+            <h2
               id="whatsapp-modal-title"
-              style={{
-                fontFamily: 'var(--font-serif)',
-                fontSize: '22px',
-                color: 'var(--color-burgundy-dark)',
-                margin: 0,
-                fontWeight: 600,
-              }}
+              style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', color: 'var(--color-teal-deep)', margin: 0, fontWeight: 600 }}
             >
-              Connect on WhatsApp
-            </h3>
+              WhatsApp Enquiry Assistant
+            </h2>
           </div>
         </div>
 
-        {/* Client Discretion Note */}
         <div
           style={{
             backgroundColor: 'var(--color-beige)',
@@ -153,45 +135,45 @@ export const WhatsAppModal: React.FC = () => {
             display: 'flex',
             alignItems: 'flex-start',
             gap: '10px',
-            fontSize: '11px',
+            fontSize: '12px',
             color: 'var(--color-charcoal-muted)',
-            marginBottom: '20px',
+            marginBottom: '18px',
             lineHeight: 1.5,
           }}
         >
-          <AlertCircle size={16} style={{ color: 'var(--color-gold-dark)', flexShrink: 0, marginTop: '2px' }} />
+          <AlertCircle size={16} style={{ color: 'var(--color-gold-dark)', flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
           <span>
-            <strong>Demonstration Notice:</strong> The WhatsApp initiative contact number (+91 98470 12345)
-            awaits client formal telecom activation. Click below to initiate a pre-filled inquiry or copy the message.
+            {supportUrl
+              ? `Ready to message Aarha Jewels support (${siteConfig.supportPhone}).`
+              : 'Official WhatsApp Business phone number is awaiting client confirmation. You can copy your prefilled message or configure the number in Admin Settings.'}
           </span>
         </div>
 
-        {/* Topic Selector */}
         <div style={{ marginBottom: '18px' }}>
-          <label style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '8px' }}>
-            Select Inquiry Intent:
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '8px' }}>
+            Select Enquiry Topic
+          </span>
+          <div className="grid-2-col" style={{ gap: '8px' }}>
             {[
-              { id: 'bespoke', label: 'Handmade Craft Inquiry' },
-              { id: 'sizing', label: 'Sizing & Craft Details' },
-              { id: 'order', label: 'Order Assistance' },
-              { id: 'general', label: 'General Initiative Inquiry' },
+              { id: 'craft', label: 'Handmade Craft Enquiry' },
+              { id: 'sizing', label: 'Dimensions & Materials' },
+              { id: 'order', label: 'Order & Payment Help' },
+              { id: 'general', label: 'General Question' },
             ].map((topic) => (
               <button
                 key={topic.id}
-                onClick={() => setInquiryType(topic.id as any)}
+                type="button"
+                onClick={() => setInquiryType(topic.id as typeof inquiryType)}
                 style={{
                   padding: '9px 12px',
                   borderRadius: '8px',
-                  fontSize: '11px',
+                  fontSize: '12px',
                   fontWeight: 600,
                   textAlign: 'left',
                   border: '1px solid',
-                  borderColor: inquiryType === topic.id ? 'var(--color-burgundy)' : 'var(--color-border)',
-                  backgroundColor: inquiryType === topic.id ? 'var(--color-burgundy)' : 'var(--color-ivory)',
-                  color: inquiryType === topic.id ? 'var(--color-ivory)' : 'var(--color-charcoal)',
-                  transition: 'all 0.15s ease',
+                  borderColor: inquiryType === topic.id ? 'var(--color-teal)' : 'var(--color-border)',
+                  backgroundColor: inquiryType === topic.id ? 'var(--color-teal)' : 'var(--color-ivory)',
+                  color: inquiryType === topic.id ? '#ffffff' : 'var(--color-charcoal)',
                 }}
               >
                 {topic.label}
@@ -200,76 +182,52 @@ export const WhatsAppModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Message Preview Box */}
-        <div style={{ marginBottom: '24px' }}>
+        <div style={{ marginBottom: '22px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-charcoal-subtle)' }}>
-              Prefilled Inquiry Message:
+            <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--color-charcoal-subtle)' }}>
+              Prepared Message
             </span>
             <button
+              type="button"
               onClick={handleCopy}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '11px',
-                color: 'var(--color-burgundy)',
-                fontWeight: 600,
-              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: 'var(--color-teal)', fontWeight: 700 }}
             >
-              {copied ? <Check size={12} /> : <Copy size={12} />}
+              {copied ? <Check size={13} /> : <Copy size={13} />}
               <span>{copied ? 'Copied' : 'Copy Text'}</span>
             </button>
           </div>
-
           <div
             style={{
               padding: '12px 14px',
               borderRadius: '8px',
               backgroundColor: 'var(--color-beige)',
               border: '1px solid var(--color-border)',
-              fontSize: '12px',
+              fontSize: '13px',
               color: 'var(--color-charcoal)',
               fontStyle: 'italic',
               lineHeight: 1.5,
-              wordBreak: 'break-word',
             }}
           >
-            "{textParam}"
+            “{textParam}”
           </div>
         </div>
 
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <button
-            onClick={() => setIsWhatsAppModalOpen(false)}
-            className="btn-secondary"
-            style={{ flex: 1, padding: '12px', justifyContent: 'center' }}
-          >
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => setIsWhatsAppModalOpen(false)} className="btn-secondary" style={{ flex: 1 }}>
             Close
           </button>
           <button
+            type="button"
             onClick={handleOpenWhatsApp}
+            className="btn-primary"
             style={{
               flex: 2,
-              padding: '12px',
-              borderRadius: '9999px',
-              backgroundColor: '#25D366',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: '12px',
-              fontWeight: 700,
-              letterSpacing: '0.04em',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(37, 211, 102, 0.3)',
+              backgroundColor: supportUrl ? '#15803d' : 'var(--color-teal)',
+              borderColor: supportUrl ? '#15803d' : 'var(--color-teal)',
             }}
           >
-            <span>Launch WhatsApp Web / App</span>
-            <ExternalLink size={14} />
+            <span>{supportUrl ? 'Launch WhatsApp' : 'Copy Message'}</span>
+            {supportUrl ? <ExternalLink size={14} /> : <Copy size={14} />}
           </button>
         </div>
       </div>

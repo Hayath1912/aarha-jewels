@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   X,
-  Sparkles,
   Shield,
   ShoppingBag,
   Ruler,
   MessageCircle,
-  Truck,
-  Check,
-  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 
 export const ProductDetailModal: React.FC = () => {
@@ -19,32 +17,47 @@ export const ProductDetailModal: React.FC = () => {
     addToCart,
     openWhatsAppModal,
     products,
+    navigateTo,
   } = useAarhaJewels();
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [qty, setQty] = useState<number>(1);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, !!activeProductModal);
+
+  // Reset modal selection state whenever the active product changes
+  useEffect(() => {
+    if (activeProductModal) {
+      setSelectedImage(activeProductModal.primaryImage);
+      const firstVariant =
+        activeProductModal.availableSizes && activeProductModal.availableSizes.length > 0
+          ? activeProductModal.availableSizes[0]
+          : activeProductModal.size;
+      setSelectedSize(firstVariant);
+      setQty(1);
+    } else {
+      setSelectedImage(null);
+      setSelectedSize('');
+      setQty(1);
+    }
+  }, [activeProductModal?.id]);
 
   if (!activeProductModal) return null;
 
-  // Retrieve latest product data from context to get real-time stock
   const liveProduct = products.find((p) => p.id === activeProductModal.id) || activeProductModal;
-
   const currentImage = selectedImage || liveProduct.primaryImage;
-  const isOutOfStock = liveProduct.quantity <= 0;
-  const isLowStock = liveProduct.quantity > 0 && liveProduct.quantity <= 3;
+  const isInactive = liveProduct.isActive === false;
+  const isOutOfStock = isInactive || liveProduct.quantity <= 0;
+  const isLowStock = !isInactive && liveProduct.quantity > 0 && liveProduct.quantity <= 3;
 
-  // Available size options
-  const sizeOptions =
-    liveProduct.availableSizes && liveProduct.availableSizes.length > 0
-      ? liveProduct.availableSizes
-      : [liveProduct.size || 'Standard Size'];
-
-  const activeSize = selectedSize || sizeOptions[0];
+  const hasVariants = Boolean(liveProduct.availableSizes && liveProduct.availableSizes.length > 1);
+  const activeOption = selectedSize || liveProduct.size;
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
-    addToCart(liveProduct, qty, activeSize);
+    addToCart(liveProduct, qty, activeOption);
     setActiveProductModal(null);
   };
 
@@ -61,61 +74,38 @@ export const ProductDetailModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="product-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        overflowY: 'auto',
-      }}
+      className="modal-overlay"
+      style={{ zIndex: 1000 }}
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.65)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setActiveProductModal(null)}
         aria-hidden="true"
       />
 
-      {/* Modal Card */}
       <div
-        className="animate-scale-up"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="modal-card animate-scale-up"
         style={{
-          position: 'relative',
-          width: '100%',
           maxWidth: '920px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-modal)',
-          zIndex: 1001,
-          overflowY: 'auto',
-          maxHeight: '92vh',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
         }}
       >
-        {/* Close Button */}
         <button
+          type="button"
           onClick={() => setActiveProductModal(null)}
           aria-label="Close product view"
           style={{
             position: 'absolute',
-            top: '16px',
-            right: '16px',
+            top: '14px',
+            right: '14px',
             zIndex: 10,
-            width: '32px',
-            height: '32px',
+            width: '34px',
+            height: '34px',
             borderRadius: '50%',
-            backgroundColor: 'rgba(250, 248, 245, 0.94)',
+            backgroundColor: 'rgba(248, 245, 239, 0.96)',
             border: '1px solid var(--color-border)',
             display: 'flex',
             alignItems: 'center',
@@ -127,18 +117,17 @@ export const ProductDetailModal: React.FC = () => {
           <X size={16} />
         </button>
 
-        {/* Left Side: Photography Gallery */}
+        {/* Left: Product Photography */}
         <div
           style={{
             backgroundColor: 'var(--color-beige)',
-            padding: '28px',
+            padding: '24px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
             borderRight: '1px solid var(--color-border)',
           }}
         >
-          {/* Main Visual */}
           <div
             style={{
               position: 'relative',
@@ -148,7 +137,7 @@ export const ProductDetailModal: React.FC = () => {
               overflow: 'hidden',
               backgroundColor: 'var(--color-ivory-pure)',
               border: '1px solid var(--color-border)',
-              marginBottom: '16px',
+              marginBottom: '14px',
             }}
           >
             <img
@@ -157,79 +146,62 @@ export const ProductDetailModal: React.FC = () => {
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
 
-            {/* Badges */}
             <div style={{ position: 'absolute', top: '12px', left: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span
                 style={{
-                  backgroundColor: 'rgba(250, 248, 245, 0.94)',
-                  backdropFilter: 'blur(8px)',
-                  color: 'var(--color-burgundy-dark)',
+                  backgroundColor: 'rgba(248, 245, 239, 0.94)',
+                  color: 'var(--color-teal-deep)',
                   fontSize: '10px',
                   fontWeight: 700,
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
-                  padding: '3px 8px',
+                  padding: '3px 9px',
                   borderRadius: '9999px',
-                  border: '1px solid rgba(197, 168, 128, 0.3)',
+                  border: '1px solid var(--color-border-gold)',
                 }}
               >
                 Handmade Creation
               </span>
 
               {isOutOfStock ? (
-                <span style={{ backgroundColor: '#dc2626', color: '#fff', fontSize: '9px', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px' }}>
-                  Unavailable
+                <span style={{ backgroundColor: '#b91c1c', color: '#fff', fontSize: '10px', fontWeight: 700, padding: '2px 9px', borderRadius: '9999px' }}>
+                  {isInactive ? 'Unavailable' : 'Out of Stock'}
                 </span>
               ) : isLowStock ? (
-                <span style={{ backgroundColor: '#d97706', color: '#fff', fontSize: '9px', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px' }}>
+                <span style={{ backgroundColor: '#b45309', color: '#fff', fontSize: '10px', fontWeight: 700, padding: '2px 9px', borderRadius: '9999px' }}>
                   Only {liveProduct.quantity} Left
                 </span>
               ) : (
-                <span style={{ backgroundColor: '#15803d', color: '#fff', fontSize: '9px', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px' }}>
+                <span style={{ backgroundColor: 'var(--color-teal)', color: '#fff', fontSize: '10px', fontWeight: 700, padding: '2px 9px', borderRadius: '9999px' }}>
                   In Stock ({liveProduct.quantity})
                 </span>
               )}
             </div>
           </div>
 
-          {/* Alternate View Switchers */}
           {liveProduct.secondaryImage && (
-            <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
-              <button
-                onClick={() => setSelectedImage(liveProduct.primaryImage)}
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  border: '2px solid',
-                  borderColor: currentImage === liveProduct.primaryImage ? 'var(--color-burgundy)' : 'var(--color-border)',
-                  padding: 0,
-                  backgroundColor: 'transparent',
-                }}
-              >
-                <img src={liveProduct.primaryImage} alt="Angle 1" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </button>
-
-              <button
-                onClick={() => setSelectedImage(liveProduct.secondaryImage!)}
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                  border: '2px solid',
-                  borderColor: currentImage === liveProduct.secondaryImage ? 'var(--color-burgundy)' : 'var(--color-border)',
-                  padding: 0,
-                  backgroundColor: 'transparent',
-                }}
-              >
-                <img src={liveProduct.secondaryImage} alt="Angle 2" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </button>
+            <div style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
+              {[liveProduct.primaryImage, liveProduct.secondaryImage].map((imgUrl, idx) => (
+                <button
+                  key={imgUrl + idx}
+                  type="button"
+                  onClick={() => setSelectedImage(imgUrl)}
+                  aria-label={`View image ${idx + 1} of ${liveProduct.name}`}
+                  style={{
+                    width: '62px',
+                    height: '62px',
+                    borderRadius: '8px',
+                    overflow: 'hidden',
+                    border: currentImage === imgUrl ? '2px solid var(--color-teal)' : '1px solid var(--color-border)',
+                    padding: 0,
+                  }}
+                >
+                  <img src={imgUrl} alt={`${liveProduct.name} view ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Security & Authenticity Footnote */}
           <div
             style={{
               padding: '12px',
@@ -239,199 +211,176 @@ export const ProductDetailModal: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              fontSize: '11px',
+              fontSize: '12px',
               color: 'var(--color-charcoal-muted)',
             }}
           >
-            <Shield size={16} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} />
-            <span>Handcrafted with Selected Stones & Artisanal Craft Materials</span>
+            <Shield size={16} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
+            <span>Handcrafted stone-bead jewellery &amp; craft initiative</span>
           </div>
         </div>
 
-        {/* Right Side: Product Details & Controls */}
-        <div
-          style={{
-            padding: '32px 28px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: '20px',
-          }}
-        >
+        {/* Right: Product Details */}
+        <div style={{ padding: '28px 24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '18px' }}>
           <div>
-            {/* Category / Subcategory */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                  color: 'var(--color-gold-dark)',
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-gold-dark)' }}>
+                  {liveProduct.category}
+                </span>
+                <span aria-hidden="true">•</span>
+                <span style={{ fontSize: '11.5px', color: 'var(--color-charcoal-muted)', fontWeight: 600 }}>
+                  {liveProduct.subcategory}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const id = liveProduct.id;
+                  setActiveProductModal(null);
+                  navigateTo({ view: 'product', productId: id });
                 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--color-teal)', fontWeight: 700 }}
               >
-                {liveProduct.category}
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>•</span>
-              <span style={{ fontSize: '11px', color: 'var(--color-charcoal-muted)', fontWeight: 600 }}>
-                {liveProduct.subcategory}
-              </span>
-              {liveProduct.sku && (
-                <>
-                  <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>•</span>
-                  <span style={{ fontSize: '10px', color: 'var(--color-charcoal-subtle)' }}>
-                    SKU: {liveProduct.sku}
-                  </span>
-                </>
-              )}
+                <span>Full Page</span>
+                <ExternalLink size={12} />
+              </button>
             </div>
 
-            {/* Product Title */}
-            <h1
+            <h2
               id="product-modal-title"
               style={{
                 fontFamily: 'var(--font-serif)',
                 fontSize: '26px',
                 fontWeight: 600,
-                color: 'var(--color-burgundy-dark)',
-                lineHeight: 1.25,
+                color: 'var(--color-teal-deep)',
+                lineHeight: 1.22,
                 margin: '0 0 6px',
               }}
             >
               {liveProduct.name}
-            </h1>
+            </h2>
 
             {liveProduct.subtitle && (
-              <p style={{ fontSize: '13px', color: 'var(--color-charcoal-muted)', fontStyle: 'italic', margin: '0 0 14px' }}>
+              <p style={{ fontSize: '12.5px', color: 'var(--color-charcoal-muted)', fontStyle: 'italic', margin: '0 0 12px' }}>
                 {liveProduct.subtitle}
               </p>
             )}
 
-            {/* Price */}
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '16px' }}>
               <span
+                className="tabular-nums"
                 style={{
                   fontFamily: 'var(--font-serif)',
                   fontSize: '28px',
                   fontWeight: 700,
-                  color: 'var(--color-burgundy-dark)',
+                  color: 'var(--color-teal-deep)',
                 }}
               >
-                {liveProduct.formattedPrice || `₹${liveProduct.price.toLocaleString('en-IN')}`}
+                ₹{liveProduct.price.toLocaleString('en-IN')}
               </span>
-              <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>
-                (Inclusive of all taxes)
-              </span>
+              {liveProduct.sku && (
+                <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>
+                  SKU: {liveProduct.sku}
+                </span>
+              )}
             </div>
 
-            {/* Description */}
-            <p
-              style={{
-                fontSize: '13px',
-                lineHeight: 1.6,
-                color: 'var(--color-charcoal-muted)',
-                marginBottom: '20px',
-              }}
-            >
+            <p style={{ fontSize: '13.5px', lineHeight: 1.65, color: 'var(--color-charcoal-muted)', marginBottom: '18px' }}>
               {liveProduct.description}
             </p>
 
-            {/* Specifications Matrix */}
+            {/* Specifications */}
             <div
               style={{
                 backgroundColor: 'var(--color-beige)',
                 borderRadius: '10px',
-                padding: '14px 16px',
+                padding: '14px',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
                 gap: '10px',
                 fontSize: '12px',
-                marginBottom: '20px',
+                marginBottom: '18px',
               }}
             >
               <div>
                 <span style={{ color: 'var(--color-charcoal-subtle)', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 700 }}>
-                  Craft Material
+                  Materials
                 </span>
-                <span style={{ fontWeight: 600, color: 'var(--color-charcoal)' }}>{liveProduct.material || 'Craft Setting'}</span>
+                <span style={{ fontWeight: 600 }}>{liveProduct.material || 'Handmade craft materials'}</span>
               </div>
               <div>
                 <span style={{ color: 'var(--color-charcoal-subtle)', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 700 }}>
-                  Craft Finish
+                  Dimensions / Size
                 </span>
-                <span style={{ fontWeight: 600, color: 'var(--color-charcoal)' }}>{liveProduct.karatage || 'Handmade finish'}</span>
+                <span style={{ fontWeight: 600 }}>{liveProduct.dimensions || liveProduct.size}</span>
               </div>
               <div>
                 <span style={{ color: 'var(--color-charcoal-subtle)', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 700 }}>
-                  Stone & Bead Elements
+                  Stone / Bead Detail
                 </span>
-                <span style={{ fontWeight: 600, color: 'var(--color-charcoal)' }}>{liveProduct.gemstone || 'Selected stone beads [Material details awaiting client confirmation]'}</span>
+                <span style={{ fontWeight: 600 }}>{liveProduct.stoneDetail || liveProduct.gemstone || 'Selected stone elements'}</span>
               </div>
               <div>
                 <span style={{ color: 'var(--color-charcoal-subtle)', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 700 }}>
-                  Workshop Stock
+                  Availability
                 </span>
-                <span style={{ fontWeight: 600, color: isOutOfStock ? '#dc2626' : 'var(--color-charcoal)' }}>
-                  {isOutOfStock ? '0 units (Workshop in progress)' : `${liveProduct.quantity} unit(s) available`}
+                <span style={{ fontWeight: 700, color: isOutOfStock ? '#b91c1c' : 'var(--color-teal-deep)' }}>
+                  {isOutOfStock ? 'Unavailable' : `${liveProduct.quantity} unit(s) ready`}
                 </span>
               </div>
             </div>
 
-            {/* Size Selector */}
-            <div style={{ marginBottom: '20px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)' }}>
-                  Select Specification / Size:
-                </label>
-                <button
-                  type="button"
-                  onClick={handleWhatsAppInquiry}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    color: 'var(--color-burgundy)',
-                    fontWeight: 600,
-                  }}
-                >
-                  <Ruler size={12} />
-                  <span>Sizing & Craft Assistance</span>
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {sizeOptions.map((sz) => (
+            {/* Variants (rendered only when catalogue supplies variants) */}
+            {hasVariants ? (
+              <div style={{ marginBottom: '18px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)' }}>
+                    Select Option:
+                  </span>
                   <button
-                    key={sz}
-                    onClick={() => setSelectedSize(sz)}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      border: '1px solid',
-                      borderColor: activeSize === sz ? 'var(--color-burgundy)' : 'var(--color-border)',
-                      backgroundColor: activeSize === sz ? 'var(--color-burgundy)' : 'var(--color-ivory)',
-                      color: activeSize === sz ? 'var(--color-ivory)' : 'var(--color-charcoal)',
-                      transition: 'all 0.15s ease',
-                    }}
+                    type="button"
+                    onClick={handleWhatsAppInquiry}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', color: 'var(--color-teal)', fontWeight: 600 }}
                   >
-                    {sz}
+                    <Ruler size={12} />
+                    <span>Sizing Enquiry</span>
                   </button>
-                ))}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {liveProduct.availableSizes!.map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setSelectedSize(sz)}
+                      style={{
+                        padding: '7px 13px',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        border: '1px solid',
+                        borderColor: activeOption === sz ? 'var(--color-teal)' : 'var(--color-border)',
+                        backgroundColor: activeOption === sz ? 'var(--color-teal)' : 'var(--color-ivory)',
+                        color: activeOption === sz ? 'var(--color-ivory-pure)' : 'var(--color-charcoal)',
+                      }}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
-            {/* Quantity Selector Bounded by Stock */}
+            {/* Quantity */}
             {!isOutOfStock && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-charcoal-subtle)' }}>
                   Quantity:
                 </span>
                 <div
                   style={{
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
                     backgroundColor: 'var(--color-beige)',
                     borderRadius: '8px',
@@ -439,16 +388,20 @@ export const ProductDetailModal: React.FC = () => {
                   }}
                 >
                   <button
+                    type="button"
+                    aria-label="Decrease quantity"
                     onClick={() => setQty((prev) => Math.max(1, prev - 1))}
                     disabled={qty <= 1}
                     style={{ padding: '6px 12px', color: 'var(--color-charcoal-muted)' }}
                   >
-                    -
+                    −
                   </button>
-                  <span style={{ minWidth: '32px', textAlign: 'center', fontSize: '13px', fontWeight: 600 }}>
+                  <span className="tabular-nums" style={{ minWidth: '30px', textAlign: 'center', fontSize: '13px', fontWeight: 700 }}>
                     {qty}
                   </span>
                   <button
+                    type="button"
+                    aria-label="Increase quantity"
                     onClick={() => setQty((prev) => Math.min(liveProduct.quantity, prev + 1))}
                     disabled={qty >= liveProduct.quantity}
                     style={{ padding: '6px 12px', color: 'var(--color-charcoal-muted)' }}
@@ -456,58 +409,46 @@ export const ProductDetailModal: React.FC = () => {
                     +
                   </button>
                 </div>
-                {qty >= liveProduct.quantity && (
-                  <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>
-                    (Maximum available from workshop)
-                  </span>
-                )}
               </div>
             )}
           </div>
 
-          {/* Action Buttons */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <button
+              type="button"
               onClick={handleAddToCart}
               disabled={isOutOfStock}
               className="btn-primary"
-              style={{
-                width: '100%',
-                padding: '14px',
-                justifyContent: 'center',
-                backgroundColor: isOutOfStock ? 'var(--color-border)' : 'var(--color-burgundy)',
-                borderColor: isOutOfStock ? 'var(--color-border)' : 'var(--color-burgundy)',
-                color: isOutOfStock ? 'var(--color-charcoal-subtle)' : 'var(--color-ivory)',
-                cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-              }}
+              style={{ width: '100%' }}
             >
               <ShoppingBag size={16} />
-              <span>{isOutOfStock ? 'Currently Unavailable' : `Add to Bag • ₹${(liveProduct.price * qty).toLocaleString('en-IN')}`}</span>
+              <span>
+                {isOutOfStock
+                  ? 'Currently Unavailable'
+                  : `Add to Bag • ₹${(liveProduct.price * qty).toLocaleString('en-IN')}`}
+              </span>
             </button>
 
             <button
+              type="button"
               onClick={handleWhatsAppInquiry}
               style={{
                 width: '100%',
-                padding: '11px',
+                padding: '10px',
                 borderRadius: '9999px',
                 backgroundColor: 'transparent',
-                border: '1px solid #25D366',
-                color: '#15803d',
+                border: '1px solid rgba(21, 128, 61, 0.4)',
+                color: '#166534',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                cursor: 'pointer',
-                transition: 'background-color 0.15s ease',
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(37, 211, 102, 0.08)')}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
             >
-              <MessageCircle size={15} style={{ color: '#25D366' }} />
-              <span>Inquire on WhatsApp About This Piece</span>
+              <MessageCircle size={15} />
+              <span>Ask About This Piece on WhatsApp</span>
             </button>
           </div>
         </div>

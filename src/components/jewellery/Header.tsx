@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
 import { NAVIGATION_ITEMS } from '../../data/aarhaJewelsData';
-import { Search, ShoppingBag, Menu, Shield, Package, MessageCircle, User } from 'lucide-react';
+import { Search, ShoppingBag, Menu, Package, User } from 'lucide-react';
 
 export const Header: React.FC = () => {
   const {
@@ -9,11 +9,9 @@ export const Header: React.FC = () => {
     setIsCartOpen,
     setIsSearchOpen,
     setIsMobileMenuOpen,
-    setIsOrderHistoryOpen,
-    openWhatsAppModal,
-    setCurrentView,
-    currentView,
-    demoOrders,
+    navigateTo,
+    route,
+    customerOrders,
     currentCustomer,
     openAuthModal,
   } = useAarhaJewels();
@@ -21,22 +19,26 @@ export const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
-    };
+    const handleScroll = () => setIsScrolled(window.scrollY > 16);
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleNavClick = (href: string, e: React.MouseEvent) => {
-    if (href === '#contact') {
-      e.preventDefault();
-      openWhatsAppModal();
-    } else if (href === '#shop') {
-      if (currentView !== 'home') {
-        setCurrentView('home');
-      }
+  const handleNavClick = (
+    item: (typeof NAVIGATION_ITEMS)[number],
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) => {
+    e.preventDefault();
+    if (item.route === '/shop') {
+      navigateTo({ view: 'shop' });
+      return;
     }
+    if (item.href === '#home') {
+      navigateTo({ view: 'home' });
+      return;
+    }
+    const anchor = item.href.replace('#', '');
+    navigateTo({ view: 'home' }, anchor);
   };
 
   return (
@@ -45,76 +47,90 @@ export const Header: React.FC = () => {
         position: 'sticky',
         top: 0,
         zIndex: 40,
-        backgroundColor: isScrolled ? 'rgba(250, 248, 245, 0.94)' : 'var(--color-ivory)',
+        backgroundColor: isScrolled ? 'rgba(248, 245, 239, 0.94)' : 'var(--color-ivory)',
         backdropFilter: isScrolled ? 'blur(16px) saturate(180%)' : 'none',
         WebkitBackdropFilter: isScrolled ? 'blur(16px) saturate(180%)' : 'none',
         borderBottom: '1px solid',
-        borderColor: isScrolled ? 'rgba(74, 21, 37, 0.08)' : 'var(--color-border)',
-        transition: 'background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease',
-        boxShadow: isScrolled ? '0 4px 20px -6px rgba(74, 21, 37, 0.04)' : 'none',
+        borderColor: isScrolled ? 'rgba(0, 128, 128, 0.14)' : 'var(--color-border)',
+        transition: 'background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease',
+        boxShadow: isScrolled ? '0 4px 18px -4px rgba(0, 71, 71, 0.08)' : 'none',
+        minHeight: 'var(--nav-height)',
+        display: 'flex',
+        alignItems: 'center',
       }}
     >
       <div
         style={{
-          maxWidth: '1440px',
+          maxWidth: 'var(--content-max-width)',
           margin: '0 auto',
-          padding: '16px 24px',
+          padding: '6px clamp(12px, 3vw, 28px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '20px',
+          gap: '12px',
+          width: '100%',
         }}
       >
-        {/* Left: Mobile Menu Button + Nav Links */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* Left: Mobile Menu Button + Primary Nav Links */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 0', minWidth: 0 }}>
           <button
+            type="button"
             onClick={() => setIsMobileMenuOpen(true)}
-            aria-label="Open mobile navigation menu"
+            aria-label="Open navigation menu"
             className="mobile-only-btn"
             style={{
-              padding: '6px',
-              color: 'var(--color-burgundy)',
+              width: '38px',
+              height: '38px',
+              borderRadius: '8px',
+              color: 'var(--color-teal-deep)',
               display: 'none',
+              flexShrink: 0,
             }}
           >
-            <Menu size={22} />
+            <Menu size={21} />
           </button>
 
-          {/* Desktop Left Nav Links */}
-          <nav aria-label="Primary navigation" className="desktop-nav-links" style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-            {NAVIGATION_ITEMS.slice(0, 3).map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                onClick={(e) => handleNavClick(item.href, e)}
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 500,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  color: 'var(--color-charcoal)',
-                  textDecoration: 'none',
-                  transition: 'color 0.2s ease',
-                  position: 'relative',
-                  padding: '4px 0',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-burgundy)')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-charcoal)')}
-              >
-                {item.label}
-              </a>
-            ))}
+          <nav
+            aria-label="Primary navigation"
+            className="desktop-nav-links"
+            style={{ display: 'flex', alignItems: 'center', gap: '20px' }}
+          >
+            {NAVIGATION_ITEMS.slice(0, 3).map((item) => {
+              const isActive =
+                (item.route === '/shop' && route.view === 'shop') ||
+                (item.href === '#home' && route.view === 'home');
+              return (
+                <a
+                  key={item.label}
+                  href={item.route || item.href}
+                  onClick={(e) => handleNavClick(item, e)}
+                  className="header-nav-link"
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: isActive ? 700 : 500,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: isActive ? 'var(--color-teal)' : 'var(--color-charcoal)',
+                    textDecoration: 'none',
+                    padding: '4px 0',
+                    whiteSpace: 'nowrap',
+                    borderBottom: isActive ? '1.5px solid var(--color-teal)' : '1.5px solid transparent',
+                    transition: 'color 0.2s ease, border-color 0.2s ease',
+                  }}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
         </div>
 
         {/* Center: Brand Wordmark */}
         <a
-          href="#home"
+          href="/"
           onClick={(e) => {
-            if (currentView !== 'home') {
-              e.preventDefault();
-              setCurrentView('home');
-            }
+            e.preventDefault();
+            navigateTo({ view: 'home' });
           }}
           style={{
             textDecoration: 'none',
@@ -122,17 +138,17 @@ export const Header: React.FC = () => {
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            userSelect: 'none',
+            flexShrink: 0,
           }}
         >
           <span
             style={{
               fontFamily: 'var(--font-serif)',
-              fontSize: 'clamp(22px, 3.2vw, 32px)',
+              fontSize: 'clamp(20px, 2.4vw, 26px)',
               fontWeight: 600,
-              letterSpacing: '0.08em',
+              letterSpacing: '0.14em',
               lineHeight: 1,
-              color: 'var(--color-burgundy-dark)',
+              color: 'var(--color-teal-deep)',
               textTransform: 'uppercase',
             }}
           >
@@ -140,27 +156,40 @@ export const Header: React.FC = () => {
           </span>
           <span
             style={{
-              fontSize: '8.5px',
-              fontWeight: 600,
-              letterSpacing: '0.34em',
+              fontSize: '7.5px',
+              fontWeight: 700,
+              letterSpacing: '0.32em',
               color: 'var(--color-gold-dark)',
               textTransform: 'uppercase',
-              marginTop: '4px',
+              marginTop: '3px',
             }}
           >
             JEWELS
           </span>
         </a>
 
-        {/* Right: Remaining Nav Links + Atelier Admin & Utility Icons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-          {/* Desktop Right Nav Links */}
-          <nav aria-label="Secondary navigation" className="desktop-nav-links" style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+        {/* Right: Secondary Links & Customer Utility Actions */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 'clamp(6px, 1.5vw, 18px)',
+            flex: '1 1 0',
+            minWidth: 0,
+          }}
+        >
+          <nav
+            aria-label="Secondary navigation"
+            className="desktop-nav-links"
+            style={{ display: 'flex', alignItems: 'center', gap: '20px' }}
+          >
             {NAVIGATION_ITEMS.slice(3).map((item) => (
               <a
                 key={item.label}
                 href={item.href}
-                onClick={(e) => handleNavClick(item.href, e)}
+                onClick={(e) => handleNavClick(item, e)}
+                className="header-nav-link"
                 style={{
                   fontSize: '12px',
                   fontWeight: 500,
@@ -168,125 +197,90 @@ export const Header: React.FC = () => {
                   textTransform: 'uppercase',
                   color: 'var(--color-charcoal)',
                   textDecoration: 'none',
-                  transition: 'color 0.2s ease',
                   padding: '4px 0',
+                  whiteSpace: 'nowrap',
+                  transition: 'color 0.2s ease',
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-burgundy)')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-charcoal)')}
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          {/* Initiative Admin Switch Button */}
-          <button
-            onClick={() => setCurrentView(currentView === 'admin' ? 'home' : 'admin')}
-            aria-label="Initiative administration and catalogue management"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '9999px',
-              border: '1px solid var(--color-gold)',
-              backgroundColor: currentView === 'admin' ? 'var(--color-burgundy)' : 'var(--color-beige)',
-              color: currentView === 'admin' ? 'var(--color-ivory)' : 'var(--color-burgundy-dark)',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '0.04em',
-              transition: 'all 0.15s ease',
-            }}
-            title="Switch to local Initiative Management & Demo Orders"
-          >
-            <Shield size={12} style={{ color: currentView === 'admin' ? 'var(--color-gold-light)' : 'var(--color-gold-dark)' }} />
-            <span>{currentView === 'admin' ? 'Exit Admin' : 'Admin Portal'}</span>
-          </button>
-
           {/* Action Icons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Search */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
             <button
+              type="button"
               onClick={() => setIsSearchOpen(true)}
-              aria-label="Search collections and products"
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--color-burgundy)',
-                transition: 'background-color 0.15s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-beige)')}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              aria-label="Search handmade creations"
+              className="header-icon-btn"
+              title="Search"
             >
               <Search size={17} />
             </button>
 
-            {/* Orders History Icon */}
             <button
-              onClick={() => setIsOrderHistoryOpen(true)}
-              aria-label={`Demonstration order history (${demoOrders.length} orders)`}
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--color-burgundy)',
-                position: 'relative',
-                transition: 'background-color 0.15s ease',
+              type="button"
+              onClick={() => {
+                if (currentCustomer && currentCustomer.role === 'customer') {
+                  navigateTo({ view: 'account' });
+                } else {
+                  openAuthModal('signin');
+                }
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-beige)')}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-              title="Demonstration Order History"
+              aria-label={
+                currentCustomer
+                  ? `My orders and account (${customerOrders.length})`
+                  : 'Sign in to view orders'
+              }
+              className="header-icon-btn desktop-only-pill"
+              title="My Orders"
+              style={{ position: 'relative' }}
             >
               <Package size={17} />
-              {demoOrders.length > 0 && (
+              {currentCustomer && customerOrders.length > 0 && (
                 <span
+                  aria-hidden="true"
                   style={{
                     position: 'absolute',
-                    top: '4px',
-                    right: '4px',
+                    top: '5px',
+                    right: '5px',
                     width: '7px',
                     height: '7px',
                     borderRadius: '50%',
-                    backgroundColor: 'var(--color-gold-dark)',
+                    backgroundColor: 'var(--color-gold)',
                   }}
                 />
               )}
             </button>
 
-            {/* Account Profile / Sign In Button */}
             <button
-              onClick={() => (currentCustomer ? setIsOrderHistoryOpen(true) : openAuthModal('signin'))}
-              aria-label={currentCustomer ? `Account of ${currentCustomer.fullName}` : 'Sign in to your patron account'}
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--color-burgundy)',
-                transition: 'background-color 0.15s ease',
-                position: 'relative',
+              type="button"
+              onClick={() => {
+                if (currentCustomer?.role === 'admin') {
+                  navigateTo({ view: 'admin' });
+                } else if (currentCustomer) {
+                  navigateTo({ view: 'account' });
+                } else {
+                  openAuthModal('signin');
+                }
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-beige)')}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-              title={currentCustomer ? `Signed in as ${currentCustomer.fullName}` : 'Patron Account / Sign In'}
+              aria-label={
+                currentCustomer
+                  ? `Open account for ${currentCustomer.fullName}`
+                  : 'Sign in or create an account'
+              }
+              className="header-icon-btn"
+              title={currentCustomer ? currentCustomer.fullName : 'Account / Sign In'}
             >
               {currentCustomer ? (
-                <div
+                <span
                   style={{
-                    width: '24px',
-                    height: '24px',
+                    width: '26px',
+                    height: '26px',
                     borderRadius: '50%',
-                    backgroundColor: 'var(--color-burgundy)',
-                    color: 'var(--color-ivory)',
+                    backgroundColor: 'var(--color-teal)',
+                    color: 'var(--color-ivory-pure)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -295,38 +289,38 @@ export const Header: React.FC = () => {
                   }}
                 >
                   {currentCustomer.fullName.charAt(0).toUpperCase()}
-                </div>
+                </span>
               ) : (
                 <User size={17} />
               )}
             </button>
 
-            {/* Shopping Bag Button */}
             <button
+              type="button"
               onClick={() => setIsCartOpen(true)}
-              aria-label={`Shopping bag containing ${cartCount} items`}
+              aria-label={`Shopping bag containing ${cartCount} item${cartCount === 1 ? '' : 's'}`}
               style={{
-                position: 'relative',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '7px 13px',
+                gap: '6px',
+                padding: '6px 12px',
                 borderRadius: '9999px',
-                backgroundColor: 'var(--color-burgundy)',
-                color: 'var(--color-ivory)',
-                border: 'none',
-                boxShadow: '0 2px 8px rgba(74, 21, 37, 0.16)',
-                transition: 'background-color 0.15s ease',
+                backgroundColor: 'var(--color-teal)',
+                color: 'var(--color-ivory-pure)',
+                boxShadow: '0 2px 8px rgba(0, 128, 128, 0.18)',
+                transition: 'background-color 0.18s ease',
+                flexShrink: 0,
               }}
             >
-              <ShoppingBag size={14} style={{ color: 'var(--color-gold-light)' }} />
-              <span style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em' }}>
+              <ShoppingBag size={14} style={{ color: 'var(--color-gold-light)' }} aria-hidden="true" />
+              <span className="bag-label" style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em' }}>
                 Bag
               </span>
               <span
+                className="tabular-nums"
                 style={{
                   backgroundColor: 'var(--color-gold)',
-                  color: 'var(--color-burgundy-dark)',
+                  color: 'var(--color-teal-dark)',
                   fontSize: '10px',
                   fontWeight: 700,
                   minWidth: '18px',
@@ -335,7 +329,7 @@ export const Header: React.FC = () => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '0 4px',
+                  padding: '0 5px',
                 }}
               >
                 {cartCount}
@@ -346,12 +340,30 @@ export const Header: React.FC = () => {
       </div>
 
       <style>{`
-        @media (max-width: 960px) {
-          .desktop-nav-links {
-            display: none !important;
+        .header-nav-link:hover {
+          color: var(--color-teal) !important;
+        }
+        .header-icon-btn {
+          width: 36px;
+          height: 36px;
+          border-radius: 50%;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          color: var(--color-teal-deep);
+          transition: background-color 0.15s ease;
+          flex-shrink: 0;
+        }
+        .header-icon-btn:hover {
+          background-color: var(--color-beige);
+        }
+        @media (max-width: 400px) {
+          .bag-label {
+            display: none;
           }
-          .mobile-only-btn {
-            display: flex !important;
+          .header-icon-btn {
+            width: 32px;
+            height: 32px;
           }
         }
       `}</style>

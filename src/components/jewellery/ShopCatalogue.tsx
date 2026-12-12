@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
-import { JewelleryProduct } from '../../types/jewellery';
-import { Search, SlidersHorizontal, Eye, ShoppingBag, Sparkles, Check, AlertCircle } from 'lucide-react';
+import { getCartItemKey } from '../../services/orderLifecycle';
+import { useScrollReveal } from '../../hooks/useScrollReveal';
+import { Search, SlidersHorizontal, Eye, ShoppingBag, Sparkles, Check, AlertCircle, ArrowRight } from 'lucide-react';
 
 interface ShopCatalogueProps {
   embeddedInHome?: boolean;
@@ -9,59 +10,54 @@ interface ShopCatalogueProps {
 
 export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = false }) => {
   const {
-    products,
+    activeProducts,
     setActiveProductModal,
+    navigateTo,
     addToCart,
     cartItems,
     selectedCategoryFilter,
     setSelectedCategoryFilter,
   } = useAarhaJewels();
 
+  const { ref, isVisible } = useScrollReveal<HTMLElement>();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'stock'>('featured');
 
   const categories = [
-    { id: 'all', label: 'All Collections' },
-    { id: 'necklaces', label: 'Necklaces & Strands' },
-    { id: 'bracelets', label: 'Bracelets & Beaded Bands' },
-    { id: 'earrings', label: 'Earrings & Drops' },
-    { id: 'rings', label: 'Rings & Handcrafted Bands' },
+    { id: 'all', label: 'All Creations' },
+    { id: 'necklaces', label: 'Necklaces' },
+    { id: 'bracelets', label: 'Bracelets' },
+    { id: 'earrings', label: 'Earrings' },
+    { id: 'rings', label: 'Rings' },
+    { id: 'craft-accessories', label: 'Craft Accessories' },
   ];
 
-  // Derive available subcategories based on chosen category
   const availableSubcategories = useMemo(() => {
-    let prods = products;
+    let prods = activeProducts;
     if (selectedCategoryFilter !== 'all') {
       prods = prods.filter((p) => p.category === selectedCategoryFilter);
     }
-    const subs = Array.from(new Set(prods.map((p) => p.subcategory).filter(Boolean)));
-    return subs;
-  }, [products, selectedCategoryFilter]);
+    return Array.from(new Set(prods.map((p) => p.subcategory).filter(Boolean)));
+  }, [activeProducts, selectedCategoryFilter]);
 
-  // Filtered and sorted products
   const filteredProducts = useMemo(() => {
-    return products
+    return activeProducts
       .filter((p) => {
-        // Category filter
-        if (selectedCategoryFilter !== 'all' && p.category !== selectedCategoryFilter) {
-          return false;
-        }
-        // Subcategory filter
-        if (selectedSubcategory !== 'all' && p.subcategory !== selectedSubcategory) {
-          return false;
-        }
-        // Search filter
+        if (selectedCategoryFilter !== 'all' && p.category !== selectedCategoryFilter) return false;
+        if (selectedSubcategory !== 'all' && p.subcategory !== selectedSubcategory) return false;
+
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
-          const matchName = p.name.toLowerCase().includes(q);
-          const matchSub = p.subcategory.toLowerCase().includes(q);
-          const matchDesc = p.description.toLowerCase().includes(q);
-          const matchMat = (p.material || '').toLowerCase().includes(q);
-          const matchGem = (p.gemstone || '').toLowerCase().includes(q);
-          if (!matchName && !matchSub && !matchDesc && !matchMat && !matchGem) {
-            return false;
-          }
+          const match =
+            p.name.toLowerCase().includes(q) ||
+            p.subcategory.toLowerCase().includes(q) ||
+            p.description.toLowerCase().includes(q) ||
+            (p.material || '').toLowerCase().includes(q) ||
+            (p.stoneDetail || p.gemstone || '').toLowerCase().includes(q) ||
+            (p.sku || '').toLowerCase().includes(q);
+          if (!match) return false;
         }
         return true;
       })
@@ -69,12 +65,11 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
         if (sortBy === 'price-asc') return a.price - b.price;
         if (sortBy === 'price-desc') return b.price - a.price;
         if (sortBy === 'stock') return b.quantity - a.quantity;
-        // Default featured
         if (a.featured && !b.featured) return -1;
         if (!a.featured && b.featured) return 1;
         return 0;
       });
-  }, [products, selectedCategoryFilter, selectedSubcategory, searchQuery, sortBy]);
+  }, [activeProducts, selectedCategoryFilter, selectedSubcategory, searchQuery, sortBy]);
 
   const resetFilters = () => {
     setSelectedCategoryFilter('all');
@@ -86,90 +81,96 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
   return (
     <section
       id="shop"
+      ref={ref}
+      className={embeddedInHome ? `reveal-pending ${isVisible ? 'reveal-visible' : ''}` : ''}
       style={{
-        padding: embeddedInHome ? 'clamp(60px, 8vw, 100px) 24px' : '48px 24px 96px',
+        padding: embeddedInHome
+          ? 'clamp(56px, 7vw, 96px) var(--content-padding-x)'
+          : 'clamp(32px, 5vw, 56px) var(--content-padding-x) 84px',
         backgroundColor: 'var(--color-ivory)',
         borderBottom: '1px solid var(--color-border)',
       }}
     >
-      <div style={{ maxWidth: '1440px', margin: '0 auto' }}>
-        {/* Section Heading */}
+      <div style={{ maxWidth: 'var(--content-max-width)', margin: '0 auto' }}>
+        {/* Header */}
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            marginBottom: '40px',
+            marginBottom: '36px',
           }}
         >
-          <span className="section-eyebrow" style={{ marginBottom: '12px' }}>
-            <Sparkles size={12} style={{ color: 'var(--color-gold)' }} aria-hidden="true" />
-            Handmade Bead Jewellery & Crafts
+          <span className="section-eyebrow" style={{ marginBottom: '10px' }}>
+            <Sparkles size={12} style={{ color: 'var(--color-gold-dark)' }} aria-hidden="true" />
+            Handmade Stone-Bead Jewellery &amp; Crafts
           </span>
-          <h2 className="section-heading" style={{ marginBottom: '16px' }}>
-            Explore Our Handmade Creations
-          </h2>
+
+          {embeddedInHome ? (
+            <h2 className="section-heading" style={{ marginBottom: '14px' }}>
+              Explore Our Handmade Creations
+            </h2>
+          ) : (
+            <h1 className="display-hero" style={{ marginBottom: '14px', fontSize: 'clamp(30px, 4.5vw, 48px)' }}>
+              Handmade Craft Catalogue
+            </h1>
+          )}
+
           <p
             style={{
               fontSize: '15px',
               color: 'var(--color-charcoal-muted)',
-              maxWidth: '640px',
-              lineHeight: 1.6,
+              maxWidth: '620px',
+              lineHeight: 1.65,
             }}
           >
-            Discover necklaces, bracelets, and other handmade accessories, each featuring its own combination of colours, beads, and patterns.
+            Discover handmade necklaces, bracelets, earrings, rings, and craft accessories—each assembled by hand with its own colour and bead pattern.
           </p>
+
           <div
             style={{
               marginTop: '12px',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '8px',
               backgroundColor: 'var(--color-beige)',
-              padding: '4px 12px',
+              padding: '5px 14px',
               borderRadius: '9999px',
-              fontSize: '11px',
+              border: '1px solid var(--color-border-gold)',
+              fontSize: '11.5px',
               color: 'var(--color-gold-dark)',
               fontWeight: 600,
             }}
           >
-            <span>*Demonstration Catalogue: Live local data managed via Atelier Admin</span>
+            <span>Sample Preview Catalogue — Final client product catalogue, photos &amp; pricing pending</span>
           </div>
         </div>
 
-        {/* Search & Category Filter Controls */}
+        {/* Filter & Sort Panel */}
         <div
           style={{
             backgroundColor: 'var(--color-ivory-pure)',
             border: '1px solid var(--color-border)',
             borderRadius: '16px',
-            padding: '20px 24px',
-            marginBottom: '36px',
+            padding: '18px 20px',
+            marginBottom: '32px',
             boxShadow: 'var(--shadow-subtle)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
+            gap: '16px',
           }}
         >
-          {/* Top Row: Search and Sort */}
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
-              gap: '16px',
+              gap: '14px',
               justifyContent: 'space-between',
               alignItems: 'center',
             }}
           >
-            {/* Search Input */}
-            <div
-              style={{
-                position: 'relative',
-                flex: '1 1 280px',
-                maxWidth: '440px',
-              }}
-            >
+            <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '440px' }}>
               <Search
                 size={16}
                 style={{
@@ -178,40 +179,39 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                   top: '50%',
                   transform: 'translateY(-50%)',
                   color: 'var(--color-charcoal-subtle)',
+                  pointerEvents: 'none',
                 }}
+                aria-hidden="true"
               />
               <input
-                type="text"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by stone bead, craft material, or style..."
-                aria-label="Search jewellery catalogue"
+                placeholder="Search by piece name, bead colour, material, or SKU..."
+                aria-label="Search handmade creations"
                 style={{
                   width: '100%',
-                  padding: '10px 14px 10px 38px',
+                  padding: '10px 36px 10px 40px',
                   borderRadius: '9999px',
                   border: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-beige)',
-                  fontSize: '13px',
+                  backgroundColor: 'var(--color-ivory)',
+                  fontSize: '13.5px',
                   color: 'var(--color-charcoal)',
-                  outline: 'none',
-                  transition: 'border-color 0.2s ease',
                 }}
-                onFocus={(e) => (e.target.style.borderColor = 'var(--color-gold)')}
-                onBlur={(e) => (e.target.style.borderColor = 'var(--color-border)')}
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
+                  aria-label="Clear search query"
                   style={{
                     position: 'absolute',
                     right: '12px',
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    fontSize: '11px',
+                    fontSize: '12px',
                     color: 'var(--color-charcoal-subtle)',
-                    padding: '2px 6px',
+                    padding: '4px',
                   }}
                 >
                   ✕
@@ -219,12 +219,13 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
               )}
             </div>
 
-            {/* Subcategory & Sort Selector */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
-              {/* Subcategory Dropdown */}
               {availableSubcategories.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <label htmlFor="subcat-select" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-charcoal-subtle)', textTransform: 'uppercase' }}>
+                  <label
+                    htmlFor="subcat-select"
+                    style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-charcoal-subtle)', textTransform: 'uppercase' }}
+                  >
                     Style:
                   </label>
                   <select
@@ -236,9 +237,8 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                       borderRadius: '8px',
                       border: '1px solid var(--color-border)',
                       backgroundColor: 'var(--color-ivory)',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       color: 'var(--color-charcoal)',
-                      cursor: 'pointer',
                     }}
                   >
                     <option value="all">All Styles</option>
@@ -251,27 +251,28 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                 </div>
               )}
 
-              {/* Sort Dropdown */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <SlidersHorizontal size={14} style={{ color: 'var(--color-charcoal-subtle)' }} />
-                <label htmlFor="sort-select" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-charcoal-subtle)', textTransform: 'uppercase' }}>
+                <SlidersHorizontal size={14} style={{ color: 'var(--color-charcoal-subtle)' }} aria-hidden="true" />
+                <label
+                  htmlFor="sort-select"
+                  style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-charcoal-subtle)', textTransform: 'uppercase' }}
+                >
                   Sort:
                 </label>
                 <select
                   id="sort-select"
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                   style={{
                     padding: '8px 12px',
                     borderRadius: '8px',
                     border: '1px solid var(--color-border)',
                     backgroundColor: 'var(--color-ivory)',
-                    fontSize: '12px',
+                    fontSize: '13px',
                     color: 'var(--color-charcoal)',
-                    cursor: 'pointer',
                   }}
                 >
-                  <option value="featured">Featured Curations</option>
+                  <option value="featured">Featured First</option>
                   <option value="price-asc">Price: Low to High</option>
                   <option value="price-desc">Price: High to Low</option>
                   <option value="stock">Availability First</option>
@@ -280,54 +281,59 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
             </div>
           </div>
 
-          {/* Bottom Row: Category Filter Pills */}
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
               gap: '8px',
               borderTop: '1px solid var(--color-border)',
-              paddingTop: '16px',
+              paddingTop: '14px',
             }}
+            role="group"
+            aria-label="Filter by category"
           >
             {categories.map((cat) => {
               const isActive = selectedCategoryFilter === cat.id;
               const count =
                 cat.id === 'all'
-                  ? products.length
-                  : products.filter((p) => p.category === cat.id).length;
+                  ? activeProducts.length
+                  : activeProducts.filter((p) => p.category === cat.id).length;
+
+              if (cat.id !== 'all' && count === 0) return null;
 
               return (
                 <button
                   key={cat.id}
+                  type="button"
+                  aria-pressed={isActive}
                   onClick={() => {
                     setSelectedCategoryFilter(cat.id);
                     setSelectedSubcategory('all');
                   }}
                   style={{
-                    padding: '8px 16px',
+                    padding: '7px 14px',
                     borderRadius: '9999px',
                     fontSize: '12px',
                     fontWeight: 600,
-                    letterSpacing: '0.04em',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '8px',
+                    gap: '7px',
                     border: '1px solid',
-                    borderColor: isActive ? 'var(--color-burgundy)' : 'var(--color-border)',
-                    backgroundColor: isActive ? 'var(--color-burgundy)' : 'transparent',
-                    color: isActive ? 'var(--color-ivory)' : 'var(--color-charcoal)',
-                    transition: 'all 0.2s ease',
+                    borderColor: isActive ? 'var(--color-teal)' : 'var(--color-border)',
+                    backgroundColor: isActive ? 'var(--color-teal)' : 'transparent',
+                    color: isActive ? 'var(--color-ivory-pure)' : 'var(--color-charcoal)',
+                    transition: 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease',
                   }}
                 >
                   <span>{cat.label}</span>
                   <span
+                    className="tabular-nums"
                     style={{
-                      fontSize: '10px',
-                      padding: '2px 6px',
+                      fontSize: '10.5px',
+                      padding: '1px 6px',
                       borderRadius: '9999px',
-                      backgroundColor: isActive ? 'rgba(255,255,255,0.2)' : 'var(--color-beige)',
-                      color: isActive ? 'var(--color-ivory)' : 'var(--color-charcoal-muted)',
+                      backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : 'var(--color-beige)',
+                      color: isActive ? 'var(--color-ivory-pure)' : 'var(--color-charcoal-muted)',
                     }}
                   >
                     {count}
@@ -338,25 +344,26 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
           </div>
         </div>
 
-        {/* Product Cards Grid */}
+        {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div
+            role="status"
             style={{
               textAlign: 'center',
-              padding: '80px 24px',
+              padding: '64px 24px',
               backgroundColor: 'var(--color-ivory-pure)',
               borderRadius: '16px',
               border: '1px solid var(--color-border)',
             }}
           >
-            <AlertCircle size={44} style={{ color: 'var(--color-gold)', margin: '0 auto 16px', opacity: 0.8 }} />
-            <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', color: 'var(--color-burgundy-dark)', marginBottom: '8px' }}>
+            <AlertCircle size={40} style={{ color: 'var(--color-gold-dark)', margin: '0 auto 14px' }} aria-hidden="true" />
+            <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', color: 'var(--color-teal-deep)', marginBottom: '8px' }}>
               No Creations Match Your Selection
             </h3>
-            <p style={{ fontSize: '14px', color: 'var(--color-charcoal-muted)', maxWidth: '420px', margin: '0 auto 24px' }}>
-              We could not find any handmade creations matching your current filters. Try selecting another style or clearing filters.
+            <p style={{ fontSize: '14px', color: 'var(--color-charcoal-muted)', maxWidth: '420px', margin: '0 auto 22px' }}>
+              Try selecting another category or clearing your search filters.
             </p>
-            <button onClick={resetFilters} className="btn-secondary" style={{ padding: '10px 24px' }}>
+            <button type="button" onClick={resetFilters} className="btn-secondary">
               Reset All Filters
             </button>
           </div>
@@ -364,12 +371,17 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
-              gap: '28px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(265px, 1fr))',
+              gap: '24px',
             }}
           >
             {filteredProducts.map((product) => {
-              const inCart = cartItems.some((ci) => ci.product.id === product.id);
+              const targetKey = getCartItemKey(product.id, product.size);
+              const inCart = cartItems.some(
+                (ci) =>
+                  getCartItemKey(ci.product.id, ci.selectedSize || ci.product.size) === targetKey ||
+                  ci.product.id === product.id
+              );
               const isOutOfStock = product.quantity <= 0;
               const isLowStock = product.quantity > 0 && product.quantity <= 3;
 
@@ -385,46 +397,37 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                     display: 'flex',
                     flexDirection: 'column',
                     boxShadow: 'var(--shadow-subtle)',
-                    transition: 'transform 0.3s var(--ease-apple), box-shadow 0.3s var(--ease-apple)',
                     position: 'relative',
                   }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-3px)';
-                    e.currentTarget.style.boxShadow = 'var(--shadow-card)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = 'var(--shadow-subtle)';
-                  }}
                 >
-                  {/* Image Container with Quick View Action */}
+                  {/* Product Photo — ZERO colour filters applied */}
                   <div
-                    onClick={() => setActiveProductModal(product)}
                     style={{
                       position: 'relative',
                       width: '100%',
                       aspectRatio: '1 / 1',
                       backgroundColor: 'var(--color-beige)',
-                      cursor: 'pointer',
                       overflow: 'hidden',
                     }}
                   >
-                    <img
-                      src={product.primaryImage}
-                      alt={product.name}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        display: 'block',
-                        transition: 'transform 0.5s var(--ease-apple)',
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.05)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                      loading="lazy"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setActiveProductModal(product)}
+                      aria-label={`View details for ${product.name}`}
+                      style={{ width: '100%', height: '100%', display: 'block', padding: 0 }}
+                    >
+                      <img
+                        src={product.primaryImage}
+                        alt={product.name}
+                        width={480}
+                        height={480}
+                        className="card-image-zoom"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </button>
 
-                    {/* Stock Status Badge */}
                     <div
                       style={{
                         position: 'absolute',
@@ -433,50 +436,34 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '4px',
+                        pointerEvents: 'none',
                       }}
                     >
-                      <span
-                        style={{
-                          backgroundColor: 'rgba(250, 248, 245, 0.94)',
-                          backdropFilter: 'blur(8px)',
-                          color: 'var(--color-burgundy-dark)',
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          letterSpacing: '0.08em',
-                          textTransform: 'uppercase',
-                          padding: '3px 8px',
-                          borderRadius: '9999px',
-                          border: '1px solid rgba(197, 168, 128, 0.3)',
-                        }}
-                      >
-                        Demo Creation
-                      </span>
-
                       {isOutOfStock ? (
                         <span
                           style={{
-                            backgroundColor: 'rgba(220, 38, 38, 0.9)',
+                            backgroundColor: '#b91c1c',
                             color: '#ffffff',
-                            fontSize: '9px',
+                            fontSize: '10px',
                             fontWeight: 700,
-                            letterSpacing: '0.06em',
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase',
-                            padding: '2px 8px',
+                            padding: '3px 9px',
                             borderRadius: '9999px',
                           }}
                         >
-                          Allocated
+                          Out of Stock
                         </span>
                       ) : isLowStock ? (
                         <span
                           style={{
-                            backgroundColor: 'rgba(217, 119, 6, 0.9)',
+                            backgroundColor: '#b45309',
                             color: '#ffffff',
-                            fontSize: '9px',
+                            fontSize: '10px',
                             fontWeight: 700,
-                            letterSpacing: '0.06em',
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase',
-                            padding: '2px 8px',
+                            padding: '3px 9px',
                             borderRadius: '9999px',
                           }}
                         >
@@ -485,13 +472,13 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                       ) : (
                         <span
                           style={{
-                            backgroundColor: 'rgba(34, 197, 94, 0.85)',
+                            backgroundColor: 'rgba(0, 95, 95, 0.9)',
                             color: '#ffffff',
-                            fontSize: '9px',
+                            fontSize: '10px',
                             fontWeight: 700,
-                            letterSpacing: '0.06em',
+                            letterSpacing: '0.05em',
                             textTransform: 'uppercase',
-                            padding: '2px 8px',
+                            padding: '3px 9px',
                             borderRadius: '9999px',
                           }}
                         >
@@ -500,12 +487,9 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                       )}
                     </div>
 
-                    {/* Quick View Button */}
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveProductModal(product);
-                      }}
+                      type="button"
+                      onClick={() => setActiveProductModal(product)}
                       aria-label={`Quick view ${product.name}`}
                       style={{
                         position: 'absolute',
@@ -514,82 +498,79 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                         width: '36px',
                         height: '36px',
                         borderRadius: '50%',
-                        backgroundColor: 'rgba(250, 248, 245, 0.94)',
+                        backgroundColor: 'rgba(248, 245, 239, 0.94)',
                         backdropFilter: 'blur(8px)',
-                        color: 'var(--color-burgundy-dark)',
+                        color: 'var(--color-teal-deep)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                        transition: 'background-color 0.15s ease',
+                        border: '1px solid var(--color-border-gold)',
+                        boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
                       }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-gold-light)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'rgba(250, 248, 245, 0.94)')}
                     >
                       <Eye size={16} />
                     </button>
                   </div>
 
-                  {/* Details Section */}
-                  <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                    {/* Category & Subcategory Tags */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  {/* Card Details */}
+                  <div style={{ padding: '18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px' }}>
                       <span
                         style={{
                           fontSize: '11px',
-                          fontWeight: 600,
+                          fontWeight: 700,
                           textTransform: 'uppercase',
-                          letterSpacing: '0.1em',
+                          letterSpacing: '0.09em',
                           color: 'var(--color-gold-dark)',
                         }}
                       >
                         {product.subcategory || product.category}
                       </span>
-                      {product.karatage && (
-                        <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)' }}>
-                          {product.karatage}
+                      {product.sku && (
+                        <span style={{ fontSize: '10.5px', color: 'var(--color-charcoal-subtle)' }}>
+                          {product.sku}
                         </span>
                       )}
                     </div>
 
-                    {/* Product Name */}
-                    <h3
-                      onClick={() => setActiveProductModal(product)}
-                      style={{
-                        fontFamily: 'var(--font-serif)',
-                        fontSize: '18px',
-                        fontWeight: 600,
-                        color: 'var(--color-burgundy-dark)',
-                        lineHeight: 1.3,
-                        margin: '0 0 6px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {product.name}
+                    <h3 style={{ margin: '0 0 6px', lineHeight: 1.3 }}>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo({ view: 'product', productId: product.id })}
+                        style={{
+                          fontFamily: 'var(--font-serif)',
+                          fontSize: '19px',
+                          fontWeight: 600,
+                          color: 'var(--color-teal-deep)',
+                          textAlign: 'left',
+                          padding: 0,
+                        }}
+                      >
+                        {product.name}
+                      </button>
                     </h3>
 
-                    {/* Size & Spec Detail */}
                     <p
                       style={{
-                        fontSize: '12px',
+                        fontSize: '12.5px',
                         color: 'var(--color-charcoal-muted)',
-                        lineHeight: 1.5,
-                        margin: '0 0 16px',
+                        lineHeight: 1.55,
+                        margin: '0 0 14px',
                         flex: 1,
                       }}
                     >
-                      Size: {product.size}
-                      {product.gemstone && ` • ${product.gemstone}`}
+                      {product.size}
+                      {product.material ? ` • ${product.material}` : ''}
                     </p>
 
-                    {/* Price & Action Button */}
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        paddingTop: '14px',
+                        paddingTop: '12px',
                         borderTop: '1px solid var(--color-border)',
+                        gap: '10px',
                       }}
                     >
                       <div>
@@ -606,52 +587,46 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                           Price
                         </span>
                         <span
+                          className="tabular-nums"
                           style={{
                             fontFamily: 'var(--font-serif)',
-                            fontSize: '20px',
+                            fontSize: '21px',
                             fontWeight: 700,
-                            color: 'var(--color-burgundy-dark)',
+                            color: 'var(--color-teal-deep)',
                           }}
                         >
-                          {product.formattedPrice || `₹${product.price.toLocaleString('en-IN')}`}
+                          ₹{product.price.toLocaleString('en-IN')}
                         </span>
                       </div>
 
                       <button
-                        onClick={() => addToCart(product, 1)}
+                        type="button"
+                        onClick={() => addToCart(product, 1, product.size)}
                         disabled={isOutOfStock}
                         aria-label={`Add ${product.name} to shopping bag`}
+                        className="btn-primary"
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '9px 16px',
-                          borderRadius: '9999px',
+                          padding: '9px 15px',
+                          fontSize: '11px',
                           backgroundColor: isOutOfStock
                             ? 'var(--color-beige)'
                             : inCart
-                            ? 'var(--color-burgundy-light)'
-                            : 'var(--color-burgundy)',
-                          color: isOutOfStock ? 'var(--color-charcoal-subtle)' : 'var(--color-ivory)',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          letterSpacing: '0.04em',
-                          textTransform: 'uppercase',
-                          border: 'none',
-                          cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-                          transition: 'all 0.15s ease',
+                            ? 'var(--color-teal-deep)'
+                            : 'var(--color-teal)',
+                          borderColor: isOutOfStock ? 'var(--color-border)' : 'var(--color-teal)',
+                          color: isOutOfStock ? 'var(--color-charcoal-subtle)' : 'var(--color-ivory-pure)',
                         }}
                       >
                         {inCart ? (
                           <>
-                            <Check size={13} style={{ color: 'var(--color-gold-light)' }} />
+                            <Check size={13} style={{ color: 'var(--color-gold-light)' }} aria-hidden="true" />
                             <span>In Bag</span>
                           </>
                         ) : isOutOfStock ? (
-                          <span>Allocated</span>
+                          <span>Sold Out</span>
                         ) : (
                           <>
-                            <ShoppingBag size={13} style={{ color: 'var(--color-gold-light)' }} />
+                            <ShoppingBag size={13} style={{ color: 'var(--color-gold-light)' }} aria-hidden="true" />
                             <span>Add</span>
                           </>
                         )}
@@ -661,6 +636,19 @@ export const ShopCatalogue: React.FC<ShopCatalogueProps> = ({ embeddedInHome = f
                 </article>
               );
             })}
+          </div>
+        )}
+
+        {embeddedInHome && (
+          <div style={{ textAlign: 'center', marginTop: '36px' }}>
+            <button
+              type="button"
+              onClick={() => navigateTo({ view: 'shop' })}
+              className="btn-secondary"
+            >
+              <span>Open Dedicated Catalogue Page</span>
+              <ArrowRight size={15} />
+            </button>
           </div>
         )}
       </div>

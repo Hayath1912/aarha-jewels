@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
-import { DEFAULT_DELIVERY_CHARGE } from '../../data/aarhaJewelsData';
-import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Truck, AlertTriangle } from 'lucide-react';
+import { getCartItemKey } from '../../services/orderLifecycle';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, ShieldCheck, Lock, AlertTriangle } from 'lucide-react';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -12,66 +13,41 @@ export const CartDrawer: React.FC = () => {
     cartTotal,
     removeFromCart,
     updateCartQty,
-    setIsCheckoutOpen,
+    proceedToCheckout,
     products,
+    currentCustomer,
+    siteConfig,
   } = useAarhaJewels();
+
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(drawerRef, isCartOpen);
 
   if (!isCartOpen) return null;
 
-  const handleProceedToCheckout = () => {
-    setIsCartOpen(false);
-    setIsCheckoutOpen(true);
-  };
-
-  const deliveryCharge = DEFAULT_DELIVERY_CHARGE;
+  const deliveryCharge = siteConfig.deliveryChargeInr;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="cart-drawer-heading"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        overflow: 'hidden',
-      }}
+      className="drawer-overlay"
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.55)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setIsCartOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Drawer Panel */}
       <div
-        className="animate-drawer-in"
-        style={{
-          position: 'fixed',
-          top: 0,
-          bottom: 0,
-          right: 0,
-          width: '100%',
-          maxWidth: '440px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          borderLeft: '1px solid var(--color-border)',
-          boxShadow: 'var(--shadow-drawer)',
-          zIndex: 1002,
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+        ref={drawerRef}
+        tabIndex={-1}
+        className="drawer-panel animate-drawer-in"
       >
-        {/* Drawer Header */}
+        {/* Header */}
         <div
           style={{
-            padding: '20px 24px',
+            padding: '18px 22px',
             borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             alignItems: 'center',
@@ -80,13 +56,13 @@ export const CartDrawer: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <ShoppingBag size={18} style={{ color: 'var(--color-burgundy-dark)' }} />
+            <ShoppingBag size={18} style={{ color: 'var(--color-teal-deep)' }} aria-hidden="true" />
             <h2
               id="cart-drawer-heading"
               style={{
                 fontFamily: 'var(--font-serif)',
-                fontSize: '20px',
-                color: 'var(--color-burgundy-dark)',
+                fontSize: '21px',
+                color: 'var(--color-teal-deep)',
                 fontWeight: 600,
                 margin: 0,
               }}
@@ -95,71 +71,67 @@ export const CartDrawer: React.FC = () => {
             </h2>
           </div>
           <button
+            type="button"
             onClick={() => setIsCartOpen(false)}
             aria-label="Close shopping bag"
-            style={{
-              padding: '6px',
-              borderRadius: '50%',
-              color: 'var(--color-charcoal-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            style={{ padding: '6px', borderRadius: '50%', color: 'var(--color-charcoal-muted)' }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Cart Items List */}
+        {/* Cart Items */}
         <div
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '24px',
+            padding: '20px 22px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
+            gap: '18px',
           }}
         >
           {cartItems.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-              <ShoppingBag size={48} style={{ color: 'var(--color-charcoal-subtle)', opacity: 0.35, margin: '0 auto 16px' }} />
-              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '20px', color: 'var(--color-burgundy-dark)', marginBottom: '8px' }}>
+            <div style={{ textAlign: 'center', padding: '56px 16px' }}>
+              <ShoppingBag size={44} style={{ color: 'var(--color-charcoal-subtle)', opacity: 0.4, margin: '0 auto 14px' }} aria-hidden="true" />
+              <h3 style={{ fontFamily: 'var(--font-serif)', fontSize: '21px', color: 'var(--color-teal-deep)', marginBottom: '8px' }}>
                 Your shopping bag is empty
               </h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-charcoal-muted)', marginBottom: '24px', lineHeight: 1.6 }}>
-                Explore our handmade stone jewellery creations and craft pieces.
+              <p style={{ fontSize: '13.5px', color: 'var(--color-charcoal-muted)', marginBottom: '22px', lineHeight: 1.6 }}>
+                Explore our handmade stone-bead jewellery and craft accessories.
               </p>
               <button
+                type="button"
                 onClick={() => setIsCartOpen(false)}
                 className="btn-primary"
-                style={{ padding: '10px 24px', fontSize: '11px' }}
               >
                 Explore Creations
               </button>
             </div>
           ) : (
             cartItems.map((item) => {
-              // Check live stock for warnings
+              const itemSize = item.selectedSize || item.product.size;
+              const itemKey = getCartItemKey(item.product.id, itemSize);
               const liveProduct = products.find((p) => p.id === item.product.id) || item.product;
+              const isInactive = liveProduct.isActive === false;
+              const isOutOfStock = isInactive || liveProduct.quantity <= 0;
               const isOverStock = item.quantity > liveProduct.quantity;
-              const isOutOfStock = liveProduct.quantity <= 0;
+              const priceChanged = liveProduct.price !== item.product.price;
 
               return (
                 <div
-                  key={item.product.id}
+                  key={itemKey}
                   style={{
                     display: 'flex',
-                    gap: '16px',
-                    paddingBottom: '20px',
+                    gap: '14px',
+                    paddingBottom: '18px',
                     borderBottom: '1px solid var(--color-border)',
                   }}
                 >
-                  {/* Thumbnail */}
                   <div
                     style={{
-                      width: '76px',
-                      height: '92px',
+                      width: '74px',
+                      height: '88px',
                       borderRadius: '8px',
                       overflow: 'hidden',
                       backgroundColor: 'var(--color-beige)',
@@ -168,68 +140,70 @@ export const CartDrawer: React.FC = () => {
                     }}
                   >
                     <img
-                      src={item.product.primaryImage}
-                      alt={item.product.name}
+                      src={liveProduct.primaryImage}
+                      alt={liveProduct.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                   </div>
 
-                  {/* Details */}
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                        <h4
+                        <h3
                           style={{
                             fontFamily: 'var(--font-serif)',
-                            fontSize: '15px',
+                            fontSize: '16px',
                             fontWeight: 600,
-                            color: 'var(--color-burgundy-dark)',
-                            margin: '0 0 4px',
+                            color: 'var(--color-teal-deep)',
+                            margin: '0 0 3px',
                             lineHeight: 1.3,
                           }}
                         >
-                          {item.product.name}
-                        </h4>
+                          {liveProduct.name}
+                        </h3>
                         <button
-                          onClick={() => removeFromCart(item.product.id)}
-                          aria-label={`Remove ${item.product.name} from bag`}
-                          style={{ color: 'var(--color-charcoal-subtle)', padding: '2px' }}
-                          onMouseEnter={(e) => (e.currentTarget.style.color = '#dc2626')}
-                          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-charcoal-subtle)')}
+                          type="button"
+                          onClick={() => removeFromCart(item.product.id, itemSize)}
+                          aria-label={`Remove ${liveProduct.name} from bag`}
+                          style={{ color: 'var(--color-charcoal-subtle)', padding: '4px' }}
                         >
                           <Trash2 size={15} />
                         </button>
                       </div>
 
-                      {item.selectedSize && (
-                        <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}>
-                          Size: {item.selectedSize}
+                      {itemSize && (
+                        <span style={{ fontSize: '11.5px', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}>
+                          Option: {itemSize}
                         </span>
                       )}
 
-                      <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-burgundy)' }}>
-                        ₹{item.product.price.toLocaleString('en-IN')}
+                      <span className="tabular-nums" style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--color-teal)' }}>
+                        ₹{liveProduct.price.toLocaleString('en-IN')}
                       </span>
 
-                      {/* Stock Warning if applicable */}
+                      {priceChanged && (
+                        <div style={{ fontSize: '11px', color: '#b45309', marginTop: '3px' }}>
+                          Price updated from ₹{item.product.price.toLocaleString('en-IN')}
+                        </div>
+                      )}
+
                       {isOutOfStock ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: '#dc2626', marginTop: '4px' }}>
-                          <AlertTriangle size={11} />
-                          <span>Currently unavailable from workshop</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#b91c1c', marginTop: '4px' }}>
+                          <AlertTriangle size={12} aria-hidden="true" />
+                          <span>Unavailable — will be removed on checkout</span>
                         </div>
                       ) : isOverStock ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: '#d97706', marginTop: '4px' }}>
-                          <AlertTriangle size={11} />
-                          <span>Only {liveProduct.quantity} units available</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#b45309', marginTop: '4px' }}>
+                          <AlertTriangle size={12} aria-hidden="true" />
+                          <span>Only {liveProduct.quantity} available</span>
                         </div>
                       ) : null}
                     </div>
 
-                    {/* Quantity bar */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }}>
                       <div
                         style={{
-                          display: 'flex',
+                          display: 'inline-flex',
                           alignItems: 'center',
                           backgroundColor: 'var(--color-beige)',
                           borderRadius: '6px',
@@ -237,26 +211,29 @@ export const CartDrawer: React.FC = () => {
                         }}
                       >
                         <button
-                          onClick={() => updateCartQty(item.product.id, item.quantity - 1)}
+                          type="button"
+                          onClick={() => updateCartQty(item.product.id, item.quantity - 1, itemSize)}
                           aria-label="Decrease quantity"
-                          style={{ padding: '4px 8px', color: 'var(--color-charcoal-muted)' }}
+                          style={{ padding: '5px 9px', color: 'var(--color-charcoal-muted)' }}
                         >
                           <Minus size={12} />
                         </button>
-                        <span style={{ fontSize: '12px', fontWeight: 600, padding: '0 6px', minWidth: '20px', textAlign: 'center' }}>
+                        <span className="tabular-nums" style={{ fontSize: '12.5px', fontWeight: 700, padding: '0 8px', minWidth: '24px', textAlign: 'center' }}>
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateCartQty(item.product.id, item.quantity + 1)}
+                          type="button"
+                          onClick={() => updateCartQty(item.product.id, item.quantity + 1, itemSize)}
                           aria-label="Increase quantity"
-                          style={{ padding: '4px 8px', color: 'var(--color-charcoal-muted)' }}
+                          disabled={isOutOfStock || item.quantity >= liveProduct.quantity}
+                          style={{ padding: '5px 9px', color: 'var(--color-charcoal-muted)' }}
                         >
                           <Plus size={12} />
                         </button>
                       </div>
 
-                      <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-charcoal)' }}>
-                        ₹{(item.product.price * item.quantity).toLocaleString('en-IN')}
+                      <span className="tabular-nums" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-charcoal)' }}>
+                        ₹{(liveProduct.price * item.quantity).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -266,30 +243,26 @@ export const CartDrawer: React.FC = () => {
           )}
         </div>
 
-        {/* Footer & Checkout Action */}
+        {/* Footer */}
         {cartItems.length > 0 && (
           <div
             style={{
-              padding: '24px',
+              padding: '20px 22px',
               borderTop: '1px solid var(--color-border)',
               backgroundColor: 'var(--color-ivory)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '14px',
+              gap: '12px',
             }}
           >
-            {/* Price Calculations */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--color-charcoal-muted)' }}>
-                <span>Subtotal:</span>
-                <span>₹{cartTotal.toLocaleString('en-IN')}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--color-charcoal-muted)' }}>
+                <span>Subtotal</span>
+                <span className="tabular-nums">₹{cartTotal.toLocaleString('en-IN')}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--color-charcoal-muted)' }}>
-                <span>Standard Delivery Fee:</span>
-                <span>₹{deliveryCharge}</span>
-              </div>
-              <div style={{ fontSize: '10px', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic' }}>
-                *₹200 delivery fee; rate subject to final client commercial confirmation.
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: 'var(--color-charcoal-muted)' }}>
+                <span>Provisional Delivery Fee</span>
+                <span className="tabular-nums">₹{deliveryCharge}</span>
               </div>
               <div
                 style={{
@@ -298,35 +271,51 @@ export const CartDrawer: React.FC = () => {
                   alignItems: 'baseline',
                   borderTop: '1px solid var(--color-border)',
                   paddingTop: '8px',
-                  marginTop: '4px',
+                  marginTop: '2px',
                 }}
               >
-                <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)' }}>
-                  Estimated Total:
+                <span style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--color-charcoal-subtle)' }}>
+                  Estimated Total
                 </span>
-                <span style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', fontWeight: 700, color: 'var(--color-burgundy-dark)' }}>
+                <span className="tabular-nums" style={{ fontFamily: 'var(--font-serif)', fontSize: '22px', fontWeight: 700, color: 'var(--color-teal-deep)' }}>
                   ₹{(cartTotal + deliveryCharge).toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: 'var(--color-charcoal-muted)' }}>
-              <ShieldCheck size={14} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} />
-              <span>Carefully packaged & verified before dispatch</span>
+            {!currentCustomer && (
+              <div
+                style={{
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--color-beige)',
+                  border: '1px solid var(--color-border-gold)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '11.5px',
+                  color: 'var(--color-teal-deep)',
+                }}
+              >
+                <Lock size={14} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
+                <span>Account required to complete order — your bag will be saved &amp; merged after sign in.</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', color: 'var(--color-charcoal-muted)' }}>
+              <ShieldCheck size={14} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
+              <span>Stock &amp; pricing revalidated before order confirmation</span>
             </div>
 
             <button
-              onClick={handleProceedToCheckout}
+              type="button"
+              onClick={proceedToCheckout}
               className="btn-primary"
-              style={{ width: '100%', padding: '14px', justifyContent: 'center' }}
+              style={{ width: '100%' }}
             >
-              <span>Proceed to Demonstration Checkout</span>
+              <span>{currentCustomer ? 'Proceed to Checkout' : 'Sign In & Proceed to Checkout'}</span>
               <ArrowRight size={14} />
             </button>
-
-            <p style={{ fontSize: '10px', textAlign: 'center', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic', margin: 0 }}>
-              *Demonstration checkout: Generates local order inquiry.
-            </p>
           </div>
         )}
       </div>

@@ -1,33 +1,46 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
-import { DEMO_PRODUCTS, FEATURED_COLLECTIONS } from '../../data/aarhaJewelsData';
+import { FEATURED_COLLECTIONS } from '../../data/aarhaJewelsData';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { Search, X, ArrowRight, Sparkles } from 'lucide-react';
 
 export const SearchModal: React.FC = () => {
-  const { isSearchOpen, setIsSearchOpen, setActiveProductModal, products } = useAarhaJewels();
+  const {
+    isSearchOpen,
+    setIsSearchOpen,
+    setActiveProductModal,
+    activeProducts,
+    setSelectedCategoryFilter,
+    navigateTo,
+  } = useAarhaJewels();
+
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(modalRef, isSearchOpen);
 
   useEffect(() => {
     if (isSearchOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
+      window.setTimeout(() => inputRef.current?.focus(), 40);
     } else {
       setQuery('');
     }
   }, [isSearchOpen]);
 
   const filteredProducts = useMemo(() => {
-    if (!query.trim()) return products;
+    if (!query.trim()) return activeProducts;
     const q = query.toLowerCase();
-    return products.filter(
+    return activeProducts.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
         (p.subtitle && p.subtitle.toLowerCase().includes(q)) ||
         (p.subcategory && p.subcategory.toLowerCase().includes(q)) ||
         (p.material && p.material.toLowerCase().includes(q)) ||
-        (p.gemstone && p.gemstone.toLowerCase().includes(q))
+        ((p.stoneDetail || p.gemstone || '').toLowerCase().includes(q))
     );
-  }, [query, products]);
+  }, [query, activeProducts]);
 
   const filteredCollections = useMemo(() => {
     if (!query.trim()) return FEATURED_COLLECTIONS;
@@ -46,54 +59,32 @@ export const SearchModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Search Aarha Jewels Handmade Creations"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        paddingTop: '80px',
-        paddingLeft: '16px',
-        paddingRight: '16px',
-      }}
+      aria-label="Search Aarha Jewels handmade creations"
+      className="modal-overlay"
+      style={{ alignItems: 'flex-start', paddingTop: '64px', zIndex: 1000 }}
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.55)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setIsSearchOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Modal Card */}
       <div
-        className="animate-scale-up"
+        ref={modalRef}
+        tabIndex={-1}
+        className="modal-card animate-scale-up"
         style={{
-          position: 'relative',
-          width: '100%',
           maxWidth: '640px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-modal)',
-          zIndex: 1001,
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          maxHeight: '80vh',
+          maxHeight: '80svh',
+          overflow: 'hidden',
         }}
       >
-        {/* Search Input Bar */}
+        {/* Search Input */}
         <div
           style={{
-            padding: '16px 20px',
+            padding: '14px 18px',
             borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             alignItems: 'center',
@@ -101,13 +92,17 @@ export const SearchModal: React.FC = () => {
             backgroundColor: 'var(--color-ivory)',
           }}
         >
-          <Search size={18} style={{ color: 'var(--color-burgundy)' }} />
+          <Search size={18} style={{ color: 'var(--color-teal)' }} aria-hidden="true" />
+          <label htmlFor="global-search-input" className="sr-only">
+            Search handmade stone-bead creations
+          </label>
           <input
+            id="global-search-input"
             ref={inputRef}
-            type="text"
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search stone necklaces, earrings, rings, bracelets..."
+            placeholder="Search necklaces, bracelets, stone beads, earrings..."
             style={{
               flex: 1,
               backgroundColor: 'transparent',
@@ -119,32 +114,28 @@ export const SearchModal: React.FC = () => {
           />
           {query && (
             <button
+              type="button"
               onClick={() => setQuery('')}
-              style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)', padding: '4px 8px' }}
+              style={{ fontSize: '11.5px', color: 'var(--color-charcoal-subtle)', padding: '4px 8px' }}
             >
               Clear
             </button>
           )}
           <button
+            type="button"
             onClick={() => setIsSearchOpen(false)}
             aria-label="Close search"
-            style={{
-              padding: '4px',
-              color: 'var(--color-charcoal-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            style={{ padding: '4px', color: 'var(--color-charcoal-muted)' }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Suggestions Bar */}
+        {/* Suggestions */}
         {!query && (
           <div
             style={{
-              padding: '10px 20px',
+              padding: '10px 18px',
               backgroundColor: 'var(--color-beige)',
               borderBottom: '1px solid var(--color-border)',
               display: 'flex',
@@ -154,20 +145,21 @@ export const SearchModal: React.FC = () => {
               fontSize: '12px',
             }}
           >
-            <span style={{ color: 'var(--color-charcoal-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Sparkles size={12} style={{ color: 'var(--color-gold-dark)' }} /> Suggested:
+            <span style={{ color: 'var(--color-charcoal-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <Sparkles size={12} style={{ color: 'var(--color-gold-dark)' }} aria-hidden="true" /> Suggested:
             </span>
-            {['Stone Rings', 'Stone Necklaces', 'Drop Earrings', 'Articulated Bangles'].map((tag) => (
+            {['Stone', 'Necklace', 'Bracelet', 'Earrings', 'Ring'].map((tag) => (
               <button
                 key={tag}
+                type="button"
                 onClick={() => setQuery(tag)}
                 style={{
                   padding: '4px 10px',
                   backgroundColor: 'var(--color-ivory-pure)',
                   border: '1px solid var(--color-border)',
                   borderRadius: '9999px',
-                  color: 'var(--color-burgundy-dark)',
-                  fontSize: '11px',
+                  color: 'var(--color-teal-deep)',
+                  fontSize: '11.5px',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
                 }}
@@ -178,55 +170,52 @@ export const SearchModal: React.FC = () => {
           </div>
         )}
 
-        {/* Results Area */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
-          {/* Products Section */}
-          <div style={{ marginBottom: '24px' }}>
+        {/* Results */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '18px' }}>
+          <div style={{ marginBottom: '22px' }}>
             <span
               style={{
-                fontSize: '10px',
+                fontSize: '10.5px',
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.12em',
+                letterSpacing: '0.1em',
                 color: 'var(--color-charcoal-subtle)',
                 display: 'block',
-                marginBottom: '12px',
+                marginBottom: '10px',
               }}
             >
               Handmade Creations ({filteredProducts.length})
             </span>
 
             {filteredProducts.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic', margin: '8px 0' }}>
-                No creations matching "{query}".
+              <p style={{ fontSize: '13.5px', color: 'var(--color-charcoal-subtle)', fontStyle: 'italic' }}>
+                No creations matching “{query}”.
               </p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
                 {filteredProducts.map((product) => (
-                  <div
+                  <button
                     key={product.id}
+                    type="button"
                     onClick={() => {
                       setActiveProductModal(product);
                       setIsSearchOpen(false);
                     }}
                     style={{
                       padding: '10px',
-                      borderRadius: '8px',
+                      borderRadius: '10px',
                       border: '1px solid var(--color-border)',
                       backgroundColor: 'var(--color-ivory)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '12px',
-                      cursor: 'pointer',
-                      transition: 'border-color 0.15s ease',
+                      textAlign: 'left',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-burgundy)')}
-                    onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
                   >
                     <div
                       style={{
-                        width: '52px',
-                        height: '52px',
+                        width: '50px',
+                        height: '50px',
                         borderRadius: '6px',
                         overflow: 'hidden',
                         backgroundColor: 'var(--color-beige)',
@@ -236,65 +225,65 @@ export const SearchModal: React.FC = () => {
                       <img src={product.primaryImage} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: '13px', fontWeight: 600, color: 'var(--color-burgundy-dark)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontFamily: 'var(--font-serif)', fontSize: '14.5px', fontWeight: 600, color: 'var(--color-teal-deep)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {product.name}
-                      </h4>
-                      <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)', display: 'block', margin: '2px 0' }}>
-                        {product.material}
+                      </div>
+                      <span style={{ fontSize: '11px', color: 'var(--color-charcoal-subtle)', display: 'block' }}>
+                        {product.subcategory}
                       </span>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-burgundy)' }}>
-                        {product.formattedPrice}
+                      <span className="tabular-nums" style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--color-teal)' }}>
+                        ₹{product.price.toLocaleString('en-IN')}
                       </span>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Collections Section */}
           <div>
             <span
               style={{
-                fontSize: '10px',
+                fontSize: '10.5px',
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.12em',
+                letterSpacing: '0.1em',
                 color: 'var(--color-charcoal-subtle)',
                 display: 'block',
-                marginBottom: '12px',
+                marginBottom: '10px',
               }}
             >
-              Handmade Categories ({filteredCollections.length})
+              Categories ({filteredCollections.length})
             </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
               {filteredCollections.map((col) => (
-                <a
+                <button
                   key={col.id}
-                  href="#collections"
-                  onClick={() => setIsSearchOpen(false)}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryFilter(col.categoryKey);
+                    setIsSearchOpen(false);
+                    navigateTo({ view: 'shop' });
+                  }}
                   style={{
                     padding: '12px',
-                    borderRadius: '8px',
+                    borderRadius: '10px',
                     border: '1px solid var(--color-border)',
                     backgroundColor: 'var(--color-ivory)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    textDecoration: 'none',
-                    transition: 'border-color 0.15s ease',
+                    textAlign: 'left',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-gold)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
                 >
                   <div>
-                    <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: '14px', fontWeight: 600, color: 'var(--color-burgundy-dark)', margin: 0 }}>
+                    <div style={{ fontFamily: 'var(--font-serif)', fontSize: '15px', fontWeight: 600, color: 'var(--color-teal-deep)' }}>
                       {col.title}
-                    </h4>
-                    <span style={{ fontSize: '11px', color: 'var(--color-charcoal-muted)' }}>{col.tagline}</span>
+                    </div>
+                    <span style={{ fontSize: '11.5px', color: 'var(--color-charcoal-muted)' }}>{col.tagline}</span>
                   </div>
-                  <ArrowRight size={14} style={{ color: 'var(--color-charcoal-subtle)' }} />
-                </a>
+                  <ArrowRight size={14} style={{ color: 'var(--color-charcoal-subtle)' }} aria-hidden="true" />
+                </button>
               ))}
             </div>
           </div>

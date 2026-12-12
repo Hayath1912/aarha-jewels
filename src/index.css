@@ -1,29 +1,45 @@
-/* Aarha Jewels — Purpose-Driven Handmade Stone & Craft Design System */
+/* Aarha Jewels — Purpose-Driven Handmade Stone-Bead & Craft Design System */
 
 :root {
-  /* Brand Luxury Palette */
-  --color-burgundy: #4A1525;
-  --color-burgundy-dark: #320C18;
-  --color-burgundy-light: #5E1D31;
-  --color-burgundy-glow: rgba(74, 21, 37, 0.08);
+  /* Approved Brand Palette */
+  --color-teal: #008080;               /* Primary Teal */
+  --color-teal-deep: #005F5F;          /* Deep Teal */
+  --color-teal-dark: #004747;          /* Dark Teal */
+  --color-teal-light: #009999;         /* Hover/Accent Teal */
+  --color-teal-glow: rgba(0, 128, 128, 0.08);
 
-  --color-ivory: #FAF8F5;
-  --color-ivory-pure: #FFFFFF;
-  --color-beige: #F3EFEA;
-  --color-beige-dark: #E9E2D8;
+  /* Semantic Aliases (kept backward-compatible across components) */
+  --color-burgundy: var(--color-teal);
+  --color-burgundy-dark: var(--color-teal-deep);
+  --color-burgundy-light: var(--color-teal-light);
+  --color-burgundy-glow: var(--color-teal-glow);
 
-  --color-gold: #C5A880;
-  --color-gold-light: #E7D8C5;
-  --color-gold-dark: #987B54;
-  --color-gold-subtle: rgba(197, 168, 128, 0.18);
+  --color-ivory: #F8F5EF;              /* Warm Ivory */
+  --color-ivory-pure: #FFFFFF;         /* Pure White */
+  --color-beige: #F1ECE3;
+  --color-beige-dark: #E5DDD0;
 
-  --color-charcoal: #1F1D1D;
-  --color-charcoal-muted: #635E59;
-  --color-charcoal-subtle: #8C867F;
+  --color-gold: #D6B36A;               /* Champagne Gold (decorative accents, dark-bg highlights) */
+  --color-gold-light: #EFE1BF;
+  --color-gold-dark: #7A5C22;          /* Accessible Gold-Bronze (>= 5.2:1 contrast on Warm Ivory/White) */
+  --color-gold-subtle: rgba(214, 179, 106, 0.16);
 
-  --color-border: #E8E2D8;
-  --color-border-light: rgba(74, 21, 37, 0.06);
-  --color-border-focus: #C5A880;
+  --color-charcoal: #343434;           /* Primary Body & Heading Charcoal */
+  --color-charcoal-muted: #57534E;     /* >= 6.8:1 on Ivory */
+  --color-charcoal-subtle: #6D6760;    /* >= 4.9:1 on Ivory */
+
+  --color-border: #E5DDD1;
+  --color-border-light: rgba(0, 128, 128, 0.08);
+  --color-border-gold: rgba(214, 179, 106, 0.55);
+  --color-border-focus: #008080;
+
+  /* Layout Tokens — Header combined height <= 90px on desktop */
+  --announcement-bar-height: 32px;
+  --nav-height: 58px;
+  --header-total-height: calc(var(--announcement-bar-height) + var(--nav-height));
+
+  --content-max-width: 1440px;
+  --content-padding-x: clamp(16px, 4vw, 56px);
 
   /* Typography Stacks */
   --font-serif: 'Cormorant Garamond', 'Besley', Georgia, serif;
@@ -34,15 +50,18 @@
   --ease-apple-snappy: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-apple-exit: cubic-bezier(0.32, 0, 0.67, 0);
 
-  /* Subtle Luxury Depth */
-  --shadow-subtle: 0 1px 3px rgba(31, 29, 29, 0.04);
-  --shadow-card: 0 8px 24px -4px rgba(31, 29, 29, 0.06);
-  --shadow-hover: 0 16px 36px -8px rgba(31, 29, 29, 0.1);
-  --shadow-drawer: -12px 0 40px rgba(31, 29, 29, 0.14);
-  --shadow-modal: 0 24px 60px -12px rgba(31, 29, 29, 0.22);
+  /* Refined Editorial Elevation */
+  --shadow-subtle: 0 1px 3px rgba(0, 71, 71, 0.05);
+  --shadow-card: 0 8px 24px -6px rgba(0, 71, 71, 0.08);
+  --shadow-hover: 0 16px 34px -8px rgba(0, 71, 71, 0.14);
+  --shadow-drawer: -12px 0 36px rgba(0, 47, 47, 0.14);
+  --shadow-modal: 0 24px 56px -12px rgba(0, 47, 47, 0.22);
 }
 
-* {
+/* ─── Reset ─────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -53,6 +72,7 @@ html {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 body {
@@ -61,35 +81,41 @@ body {
   color: var(--color-charcoal);
   line-height: 1.6;
   min-height: 100vh;
+  min-height: 100svh;
   overflow-x: hidden;
 }
 
-/* Typography Classes */
-.font-serif {
-  font-family: var(--font-serif);
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 
-.font-sans {
-  font-family: var(--font-sans);
+/* ─── Typography ────────────────────────────────────────────────────── */
+.font-serif { font-family: var(--font-serif); }
+.font-sans  { font-family: var(--font-sans); }
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Optical Typography Tracking (from Apple Design skill) */
 .display-hero {
   font-family: var(--font-serif);
-  font-size: clamp(38px, 6vw, 68px);
+  font-size: clamp(36px, 5vw, 62px);
   line-height: 1.08;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.024em;
   font-weight: 500;
-  color: var(--color-burgundy-dark);
+  color: var(--color-teal-deep);
 }
 
 .section-heading {
   font-family: var(--font-serif);
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: clamp(27px, 3.6vw, 42px);
   line-height: 1.18;
   letter-spacing: -0.018em;
-  font-weight: 500;
-  color: var(--color-burgundy-dark);
+  font-weight: 600;
+  color: var(--color-teal-deep);
+  text-wrap: balance;
 }
 
 .section-eyebrow {
@@ -104,7 +130,7 @@ body {
   gap: 8px;
 }
 
-/* Interactive Elements & Touch Latency Kill */
+/* ─── Interactive Base & Keyboard Accessibility ─────────────────────── */
 button,
 a,
 input,
@@ -121,21 +147,24 @@ button {
   background: none;
 }
 
-/* Instant tactile feedback on press (Apple Design §1 & §10) */
 button:active:not(:disabled),
 a.interactive-btn:active {
-  transform: scale(0.975);
-  transition: transform 90ms var(--ease-apple);
+  transform: scale(0.96);
+  transition: transform 120ms ease-out;
 }
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--color-burgundy);
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-teal);
   outline-offset: 3px;
+  border-radius: 4px;
 }
 
-/* Screen Reader Only Utility for Keyboard Accessibility */
+/* ─── Skip Link ─────────────────────────────────────────────────────── */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -161,17 +190,37 @@ input:focus-visible {
   clip: auto;
   white-space: normal;
   z-index: 9999;
-  background-color: var(--color-burgundy);
-  color: var(--color-ivory);
-  border-radius: 4px;
+  background-color: var(--color-teal);
+  color: var(--color-ivory-pure);
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
-/* Modals & Drawers Shared System */
+/* ─── Layout Helpers ────────────────────────────────────────────────── */
+.flex-1 { flex: 1; }
+
+:target {
+  scroll-margin-top: calc(var(--header-total-height) + 16px);
+}
+
+.content-container {
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  padding-left: var(--content-padding-x);
+  padding-right: var(--content-padding-x);
+  width: 100%;
+}
+
+section {
+  width: 100%;
+  position: relative;
+}
+
+/* ─── Modals & Drawers ──────────────────────────────────────────────── */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -185,10 +234,10 @@ input:focus-visible {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(31, 29, 29, 0.55);
+  background-color: rgba(0, 47, 47, 0.56);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  transition: opacity 0.25s var(--ease-apple);
+  transition: opacity 0.24s var(--ease-apple);
 }
 
 .modal-card {
@@ -196,10 +245,12 @@ input:focus-visible {
   width: 100%;
   background-color: var(--color-ivory-pure);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: var(--shadow-modal);
   z-index: 1001;
-  overflow: hidden;
+  max-height: calc(100svh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .drawer-overlay {
@@ -222,30 +273,67 @@ input:focus-visible {
   z-index: 1002;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
-/* Luxury Button System */
+/* ─── Surfaces & Hover Polish (Hover gated behind pointer capability) ─ */
+.interactive-card {
+  transition:
+    transform 0.28s var(--ease-apple),
+    box-shadow 0.28s var(--ease-apple),
+    border-color 0.24s var(--ease-apple);
+}
+
+.card-image-zoom {
+  transition: transform 0.55s var(--ease-apple);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .interactive-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-hover);
+    border-color: var(--color-border-gold);
+  }
+
+  .interactive-card:hover .card-image-zoom {
+    transform: scale(1.04);
+  }
+}
+
+/* ─── Editorial Button System ───────────────────────────────────────── */
 .btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: var(--color-burgundy);
-  color: var(--color-ivory);
+  background-color: var(--color-teal);
+  color: var(--color-ivory-pure);
   padding: 12px 24px;
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  border: 1px solid var(--color-burgundy);
-  box-shadow: 0 2px 8px rgba(74, 21, 37, 0.16);
-  transition: background-color 0.2s var(--ease-apple), transform 0.1s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+  border: 1px solid var(--color-teal);
+  box-shadow: 0 2px 10px rgba(0, 128, 128, 0.18);
+  transition:
+    background-color 0.2s var(--ease-apple),
+    border-color 0.2s var(--ease-apple),
+    transform 0.12s ease-out,
+    box-shadow 0.2s var(--ease-apple);
+  white-space: nowrap;
 }
 
-.btn-primary:hover {
-  background-color: var(--color-burgundy-light);
-  box-shadow: 0 4px 14px rgba(74, 21, 37, 0.24);
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-teal-deep);
+  border-color: var(--color-teal-deep);
+  box-shadow: 0 6px 18px rgba(0, 95, 95, 0.26);
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
@@ -254,113 +342,82 @@ input:focus-visible {
   justify-content: center;
   gap: 8px;
   background-color: transparent;
-  color: var(--color-burgundy);
+  color: var(--color-teal-deep);
   padding: 12px 24px;
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  border: 1px solid var(--color-border);
-  transition: background-color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple), transform 0.1s var(--ease-apple);
+  border: 1px solid var(--color-teal);
+  transition:
+    background-color 0.2s var(--ease-apple),
+    border-color 0.2s var(--ease-apple),
+    color 0.2s var(--ease-apple),
+    transform 0.12s ease-out;
+  white-space: nowrap;
 }
 
-.btn-secondary:hover {
-  background-color: var(--color-beige);
-  border-color: var(--color-gold);
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-teal);
+  color: var(--color-ivory-pure);
+  border-color: var(--color-teal);
 }
 
-/* Animations using Apple Spring decel curves */
-@keyframes appleFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+/* ─── Scroll Reveal Animation ───────────────────────────────────────── */
+.reveal-section {
+  opacity: 1;
+  transform: none;
 }
 
-@keyframes appleFadeOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-
-@keyframes appleSlideUp {
-  from {
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-pending {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(14px);
+    transition:
+      opacity 0.55s var(--ease-apple),
+      transform 0.55s var(--ease-apple);
   }
-  to {
+
+  .reveal-pending.reveal-visible {
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-@keyframes appleScaleUp {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+/* ─── Keyframe Animations ───────────────────────────────────────────── */
+@keyframes appleFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-@keyframes appleScaleDown {
-  from {
-    opacity: 1;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.96);
-  }
+@keyframes appleSlideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes appleScaleUp {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
 }
 
 @keyframes appleDrawerInRight {
-  from {
-    transform: translateX(100%);
-  }
-  to {
-    transform: translateX(0);
-  }
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
 }
 
-@keyframes appleDrawerOutRight {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(100%);
-  }
+@keyframes appleDrawerInLeft {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(0); }
 }
 
-.animate-fade-in {
-  animation: appleFadeIn 0.28s var(--ease-apple) forwards;
-}
+.animate-fade-in       { animation: appleFadeIn 0.28s var(--ease-apple) both; }
+.animate-slide-up      { animation: appleSlideUp 0.34s var(--ease-apple) both; }
+.animate-scale-up      { animation: appleScaleUp 0.28s var(--ease-apple) both; }
+.animate-drawer-in     { animation: appleDrawerInRight 0.32s var(--ease-apple) both; }
+.animate-drawer-in-left { animation: appleDrawerInLeft 0.32s var(--ease-apple) both; }
 
-.animate-fade-out {
-  animation: appleFadeOut 0.22s var(--ease-apple-exit) forwards;
-}
-
-.animate-slide-up {
-  animation: appleSlideUp 0.36s var(--ease-apple) forwards;
-}
-
-.animate-scale-up {
-  animation: appleScaleUp 0.3s var(--ease-apple) forwards;
-}
-
-.animate-scale-down {
-  animation: appleScaleDown 0.24s var(--ease-apple-exit) forwards;
-}
-
-.animate-drawer-in {
-  animation: appleDrawerInRight 0.34s var(--ease-apple) forwards;
-}
-
-.animate-drawer-out {
-  animation: appleDrawerOutRight 0.28s var(--ease-apple-exit) forwards;
-}
-
-/* Responsive Navigation Visibility */
+/* ─── Responsive Navigation & Grids ─────────────────────────────────── */
 .mobile-only-btn {
   display: none !important;
 }
@@ -369,7 +426,11 @@ input:focus-visible {
   display: flex !important;
 }
 
-@media (max-width: 960px) {
+.desktop-only-pill {
+  display: inline-flex !important;
+}
+
+@media (max-width: 1024px) {
   .mobile-only-btn {
     display: flex !important;
     align-items: center;
@@ -379,12 +440,41 @@ input:focus-visible {
   .desktop-nav-links {
     display: none !important;
   }
+
+  .desktop-only-pill {
+    display: none !important;
+  }
 }
 
-/* Custom Scrollbar for Luxury Experience */
+.grid-2-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 3vw, 48px);
+}
+
+.grid-3-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .grid-2-col,
+  .grid-3-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.table-scroll-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ─── Custom Scrollbar ──────────────────────────────────────────────── */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -392,7 +482,7 @@ input:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D9D2C7;
+  background: #D6CEC2;
   border-radius: 9999px;
 }
 
@@ -400,7 +490,49 @@ input:focus-visible {
   background: var(--color-gold);
 }
 
-/* Accessibility & Preferences Overrides (Apple Design §14) */
+/* ─── Image Safety ──────────────────────────────────────────────────── */
+img[src=""],
+img:not([src]) {
+  opacity: 0;
+}
+
+/* ─── Tablet & Mobile Adjustments ───────────────────────────────────── */
+@media (max-width: 768px) {
+  :root {
+    --content-padding-x: 16px;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .modal-overlay {
+    padding: 8px;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    border-radius: 16px 16px 0 0;
+    max-height: 92svh;
+  }
+
+  .drawer-panel {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .btn-primary,
+  .btn-secondary {
+    padding: 11px 18px;
+    font-size: 11px;
+  }
+}
+
+/* ─── Accessibility & Preferences (Apple Design §14) ─────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -409,16 +541,18 @@ input:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-    transform: none !important;
   }
 
   .animate-drawer-in,
-  .animate-drawer-out,
+  .animate-drawer-in-left,
   .animate-scale-up,
-  .animate-scale-down,
   .animate-slide-up {
-    animation: appleFadeIn 0.15s ease forwards !important;
+    animation: appleFadeIn 0.15s ease both !important;
     transform: none !important;
+  }
+
+  .interactive-card:hover {
+    transform: none;
   }
 }
 
@@ -429,12 +563,20 @@ input:focus-visible {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+
+  .modal-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(0, 35, 35, 0.78) !important;
+  }
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --color-border: #80776E;
+    --color-border: #766E64;
     --color-charcoal: #000000;
+    --color-charcoal-muted: #1F1F1F;
+    --color-gold-dark: #5B4010;
   }
 
   button,

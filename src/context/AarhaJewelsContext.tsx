@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+} from 'react';
 import {
   JewelleryProduct,
   CartItem,
@@ -6,16 +13,28 @@ import {
   DemoOrderStatus,
   DemoOrderShippingAddress,
   CustomerAccount,
+  CustomerAddress,
+  PaymentSubmission,
+  CustomerEnquiry,
+  EnquiryStatus,
   PolicyKey,
+  PolicyContent,
+  SiteRuntimeConfig,
 } from '../types/jewellery';
 import {
   localProductStore,
   localOrderStore,
   localCartStore,
   localAccountStore,
+  localEnquiryStore,
+  localSiteConfigStore,
   resetDemonstrationState,
 } from '../services/localStore';
-import { DEFAULT_DELIVERY_CHARGE } from '../data/aarhaJewelsData';
+import {
+  mergeGuestAndAccountCarts,
+  revalidateCartItems,
+} from '../services/cartHelpers';
+import { getCartItemKey } from '../services/orderLifecycle';
 
 export interface Toast {
   id: string;
@@ -24,34 +43,86 @@ export interface Toast {
   type: 'success' | 'info' | 'error' | 'warning';
 }
 
-export type ViewState = 'home' | 'shop' | 'admin';
+export type AppRoute =
+  | { view: 'home' }
+  | { view: 'shop' }
+  | { view: 'product'; productId: string }
+  | { view: 'account' }
+  | { view: 'admin' }
+  | { view: 'policy'; policyKey: PolicyKey };
+
+function parseLocationToRoute(): AppRoute {
+  if (typeof window === 'undefined') return { view: 'home' };
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/shop') return { view: 'shop' };
+  if (path === '/account') return { view: 'account' };
+  if (path === '/admin') return { view: 'admin' };
+  if (path.startsWith('/product/')) {
+    const id = decodeURIComponent(path.slice('/product/'.length));
+    if (id) return { view: 'product', productId: id };
+  }
+  if (path.startsWith('/policies/')) {
+    const key = decodeURIComponent(path.slice('/policies/'.length)) as PolicyKey;
+    const valid: PolicyKey[] = ['shipping', 'cancellation', 'returns', 'privacy', 'terms', 'grievance'];
+    if (valid.includes(key)) return { view: 'policy', policyKey: key };
+  }
+  return { view: 'home' };
+}
+
+function routeToPath(route: AppRoute): string {
+  switch (route.view) {
+    case 'shop':
+      return '/shop';
+    case 'account':
+      return '/account';
+    case 'admin':
+      return '/admin';
+    case 'product':
+      return `/product/${encodeURIComponent(route.productId)}`;
+    case 'policy':
+      return `/policies/${encodeURIComponent(route.policyKey)}`;
+    case 'home':
+    default:
+      return '/';
+  }
+}
 
 interface AarhaJewelsContextType {
-  // Navigation & View State
-  currentView: ViewState;
-  setCurrentView: (view: ViewState) => void;
+  // Routing & Navigation
+  route: AppRoute;
+  currentView: AppRoute['view'];
+  navigateTo: (route: AppRoute, anchorId?: string) => void;
+  setCurrentView: (view: 'home' | 'shop' | 'admin' | 'account') => void;
   selectedCategoryFilter: string;
   setSelectedCategoryFilter: (cat: string) => void;
 
-  // Products
+  // Products & Inventory
   products: JewelleryProduct[];
+  activeProducts: JewelleryProduct[];
   refreshProducts: () => void;
   addProduct: (product: Omit<JewelleryProduct, 'id'>) => JewelleryProduct;
   updateProduct: (id: string, updates: Partial<JewelleryProduct>) => JewelleryProduct | null;
-  deleteProduct: (id: string) => boolean;
+  archiveProduct: (id: string) => JewelleryProduct | null;
+  restoreProduct: (id: string) => JewelleryProduct | null;
+  deleteProductIfUnordered: (id: string) => { deleted: boolean; archivedInstead?: boolean; reason?: string };
   adjustProductStock: (id: string, delta: number) => JewelleryProduct | null;
-  bulkImportProducts: (items: Omit<JewelleryProduct, 'id'>[]) => number;
+  bulkImportCatalogue: (params: {
+    creates: Omit<JewelleryProduct, 'id'>[];
+    updates: { id: string; changes: Partial<JewelleryProduct> }[];
+  }) => { createdCount: number; updatedCount: number };
 
-  // Cart
+  // Cart (Variant-Safe & Revalidated)
   cartItems: CartItem[];
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   addToCart: (product: JewelleryProduct, quantity?: number, selectedSize?: string) => boolean;
-  removeFromCart: (productId: string) => void;
-  updateCartQty: (productId: string, quantity: number) => boolean;
+  removeFromCart: (productId: string, selectedSize?: string) => void;
+  updateCartQty: (productId: string, quantity: number, selectedSize?: string) => boolean;
+  revalidateCart: () => boolean;
   clearCart: () => void;
   cartCount: number;
   cartTotal: number;
+  proceedToCheckout: () => void;
 
   // Checkout & Orders
   isCheckoutOpen: boolean;
@@ -60,37 +131,55 @@ interface AarhaJewelsContextType {
   setActiveConfirmedOrder: (order: DemoOrder | null) => void;
   isOrderHistoryOpen: boolean;
   setIsOrderHistoryOpen: (open: boolean) => void;
-  demoOrders: DemoOrder[];
+  customerOrders: DemoOrder[];
+  allOrders: DemoOrder[];
   placeDemoOrder: (params: {
     shippingAddress: DemoOrderShippingAddress;
     policyAcknowledged: boolean;
     deliveryCharge?: number;
   }) => DemoOrder | null;
-  updateDemoOrderStatus: (orderId: string, status: DemoOrderStatus, note?: string) => void;
-  expirePendingReservation: (orderId: string) => void;
-  confirmPaymentVerification: (orderId: string) => void;
+  submitPaymentProof: (orderId: string, submission: PaymentSubmission) => { success: boolean; error?: string };
+  verifyPaymentAsAdmin: (orderId: string, decision: 'verify' | 'fail', reason?: string) => { success: boolean; error?: string };
+  updateOrderStatusAsAdmin: (orderId: string, status: DemoOrderStatus, reason?: string) => { success: boolean; error?: string };
 
-  // Customer Accounts & Auth
+  // Accounts & Auth
   currentCustomer: CustomerAccount | null;
+  allAccounts: CustomerAccount[];
+  hasAdminAccount: boolean;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
-  authModalMode: 'signin' | 'register';
-  setAuthModalMode: (mode: 'signin' | 'register') => void;
-  authPrefill: { email?: string; fullName?: string; phone?: string; pendingOrderId?: string };
-  openAuthModal: (mode?: 'signin' | 'register', prefill?: { email?: string; fullName?: string; phone?: string; pendingOrderId?: string }) => void;
-  login: (email: string) => { success: boolean; error?: string };
-  register: (data: { fullName: string; email: string; phone?: string; linkOrderId?: string }) => { success: boolean; error?: string };
+  authModalMode: 'signin' | 'register' | 'recover';
+  setAuthModalMode: (mode: 'signin' | 'register' | 'recover') => void;
+  pendingCheckoutAuth: boolean;
+  openAuthModal: (mode?: 'signin' | 'register' | 'recover') => void;
+  login: (email: string, password: string, requiredRole?: 'customer' | 'admin') => Promise<{ success: boolean; error?: string }>;
+  register: (data: { fullName: string; email: string; password: string; phone?: string }) => Promise<{ success: boolean; error?: string }>;
+  setupInitialAdmin: (data: { fullName: string; email: string; password: string }) => Promise<{ success: boolean; error?: string }>;
+  requestPasswordReset: (email: string) => { success: boolean; demoCode?: string; error?: string };
+  resetPasswordWithCode: (email: string, code: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  updateProfile: (updates: { fullName: string; phone?: string }) => void;
+  saveAddresses: (addresses: CustomerAddress[]) => void;
   logout: () => void;
 
-  // Policies & Modals
+  // Enquiries & Site Config / Policies
+  enquiries: CustomerEnquiry[];
+  submitEnquiry: (data: Omit<CustomerEnquiry, 'id' | 'status' | 'createdAt'>) => CustomerEnquiry;
+  updateEnquiryStatus: (id: string, status: EnquiryStatus, adminNote?: string) => void;
+  siteConfig: SiteRuntimeConfig;
+  updateSiteConfig: (config: SiteRuntimeConfig) => void;
+  policies: Record<PolicyKey, PolicyContent>;
+  updatePolicy: (key: PolicyKey, content: PolicyContent) => void;
+
+  // Modals & Drawers
   activeProductModal: JewelleryProduct | null;
   setActiveProductModal: (product: JewelleryProduct | null) => void;
   activePolicyModal: PolicyKey | null;
   setActivePolicyModal: (policy: PolicyKey | null) => void;
   isWhatsAppModalOpen: boolean;
   setIsWhatsAppModalOpen: (open: boolean) => void;
-  whatsAppInquiryDetails: { type: 'order' | 'bespoke' | 'sizing' | 'general'; title?: string; ref?: string };
-  openWhatsAppModal: (details?: { type: 'order' | 'bespoke' | 'sizing' | 'general'; title?: string; ref?: string }) => void;
+  whatsAppInquiryDetails: { type: 'order' | 'craft' | 'sizing' | 'general'; title?: string; ref?: string };
+  openWhatsAppModal: (details?: { type: 'order' | 'craft' | 'sizing' | 'general'; title?: string; ref?: string }) => void;
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
   isMobileMenuOpen: boolean;
@@ -110,317 +199,429 @@ interface AarhaJewelsContextType {
 const AarhaJewelsContext = createContext<AarhaJewelsContextType | undefined>(undefined);
 
 export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Navigation & View
-  const [currentView, setCurrentView] = useState<ViewState>('home');
+  const [route, setRoute] = useState<AppRoute>(() => parseLocationToRoute());
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
 
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseLocationToRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateTo = useCallback((nextRoute: AppRoute, anchorId?: string) => {
+    const targetPath = routeToPath(nextRoute);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setRoute(nextRoute);
+    if (anchorId) {
+      window.setTimeout(() => {
+        const el = document.getElementById(anchorId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const setCurrentView = useCallback(
+    (view: 'home' | 'shop' | 'admin' | 'account') => {
+      navigateTo({ view });
+    },
+    [navigateTo]
+  );
+
   // Products
-  const [products, setProducts] = useState<JewelleryProduct[]>(() => localProductStore.getProducts());
+  const [products, setProducts] = useState<JewelleryProduct[]>(() => localProductStore.getProducts(true));
+  const activeProducts = useMemo(() => products.filter((p) => p.isActive !== false), [products]);
 
   const refreshProducts = useCallback(() => {
-    setProducts(localProductStore.getProducts());
+    setProducts(localProductStore.getProducts(true));
   }, []);
+
+  // Accounts & Auth
+  const [currentCustomer, setCurrentCustomer] = useState<CustomerAccount | null>(() =>
+    localAccountStore.getCurrentAccount()
+  );
+  const [allAccounts, setAllAccounts] = useState<CustomerAccount[]>(() => localAccountStore.getAccounts());
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'register' | 'recover'>('signin');
+  const [pendingCheckoutAuth, setPendingCheckoutAuth] = useState(false);
+
+  const refreshAccounts = useCallback(() => {
+    setAllAccounts(localAccountStore.getAccounts());
+    setCurrentCustomer(localAccountStore.getCurrentAccount());
+  }, []);
+
+  const hasAdminAccount = useMemo(
+    () => allAccounts.some((a) => a.role === 'admin'),
+    [allAccounts]
+  );
+
+  // Orders
+  const [allOrders, setAllOrders] = useState<DemoOrder[]>(() => localOrderStore.getAllOrders());
+  const customerOrders = useMemo(
+    () => localOrderStore.getOrdersForCustomer(currentCustomer),
+    [allOrders, currentCustomer]
+  );
+
+  // Enquiries, Site Config & Policies
+  const [enquiries, setEnquiries] = useState<CustomerEnquiry[]>(() => localEnquiryStore.getEnquiries());
+  const [siteConfig, setSiteConfig] = useState<SiteRuntimeConfig>(() => localSiteConfigStore.getConfig());
+  const [policies, setPolicies] = useState<Record<PolicyKey, PolicyContent>>(() =>
+    localSiteConfigStore.getPolicies()
+  );
 
   // Cart
   const [cartItems, setCartItems] = useState<CartItem[]>(() => localCartStore.getCart());
   const [isCartOpen, setIsCartOpen] = useState(false);
-
-  // Sync cart with localCartStore
-  useEffect(() => {
-    localCartStore.saveCart(cartItems);
-  }, [cartItems]);
-
-  // Orders
-  const [demoOrders, setDemoOrders] = useState<DemoOrder[]>(() => localOrderStore.getOrders());
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [activeConfirmedOrder, setActiveConfirmedOrder] = useState<DemoOrder | null>(null);
   const [isOrderHistoryOpen, setIsOrderHistoryOpen] = useState(false);
 
-  // Customer Account & Authentication
-  const [currentCustomer, setCurrentCustomer] = useState<CustomerAccount | null>(() => localAccountStore.getCurrentCustomer());
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'signin' | 'register'>('signin');
-  const [authPrefill, setAuthPrefill] = useState<{ email?: string; fullName?: string; phone?: string; pendingOrderId?: string }>({});
+  // Modals
+  const [activeProductModal, setActiveProductModal] = useState<JewelleryProduct | null>(null);
+  const [activePolicyModal, setActivePolicyModal] = useState<PolicyKey | null>(null);
+  const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
+  const [whatsAppInquiryDetails, setWhatsAppInquiryDetails] = useState<{
+    type: 'order' | 'craft' | 'sizing' | 'general';
+    title?: string;
+    ref?: string;
+  }>({ type: 'general' });
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isGiftCardModalOpen, setIsGiftCardModalOpen] = useState(false);
 
+  // Toasts
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const addToast = useCallback((title: string, message: string, type: 'success' | 'info' | 'error' | 'warning' = 'success') => {
-    const id = Date.now().toString() + Math.random().toString().slice(2, 6);
-    setToasts((prev) => [...prev, { id, title, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  }, []);
+  const addToast = useCallback(
+    (title: string, message: string, type: 'success' | 'info' | 'error' | 'warning' = 'success') => {
+      const id = Date.now().toString() + Math.random().toString().slice(2, 6);
+      setToasts((prev) => [...prev, { id, title, message, type }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
 
   const removeToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const openAuthModal = useCallback(
-    (mode: 'signin' | 'register' = 'signin', prefill = {}) => {
-      setAuthModalMode(mode);
-      setAuthPrefill(prefill);
-      setIsAuthModalOpen(true);
-    },
-    []
-  );
+  // Sync cart storage
+  useEffect(() => {
+    localCartStore.saveCart(cartItems);
+    if (currentCustomer && currentCustomer.role === 'customer') {
+      localAccountStore.updateSavedCart(currentCustomer.id, cartItems);
+    }
+  }, [cartItems, currentCustomer?.id]);
 
-  // Safe Cart Merging upon Sign-in / Registration
+  const revalidateCart = useCallback((): boolean => {
+    const liveProducts = localProductStore.getProducts(true);
+    const result = revalidateCartItems(cartItems, liveProducts);
+    if (result.hasIssues) {
+      setCartItems(result.items);
+      const msgs: string[] = [];
+      if (result.removedNames.length > 0) {
+        msgs.push(`Removed unavailable item(s): ${result.removedNames.join(', ')}.`);
+      }
+      if (result.adjustedNames.length > 0) {
+        msgs.push(`Adjusted quantity to available stock for: ${result.adjustedNames.join(', ')}.`);
+      }
+      if (result.priceChangedNames.length > 0) {
+        msgs.push(`Updated current pricing for: ${result.priceChangedNames.join(', ')}.`);
+      }
+      addToast('Bag Revalidated', msgs.join(' '), 'warning');
+      return result.items.length > 0;
+    }
+    return result.items.length > 0;
+  }, [cartItems, addToast]);
+
   const performCartMerge = useCallback(
-    (customer: CustomerAccount) => {
+    (account: CustomerAccount) => {
+      if (account.role === 'admin') return;
       const guestCart = localCartStore.getCart();
-      const accountCart = customer.savedCart || [];
-      const mergedMap = new Map<string, CartItem>();
-
-      // 1. Add account items first
-      accountCart.forEach((item) => {
-        const key = `${item.product.id}_${item.selectedSize || 'default'}`;
-        mergedMap.set(key, { ...item });
-      });
-
-      // 2. Safely merge guest items (sum quantity if matching product + size)
-      guestCart.forEach((guestItem) => {
-        const key = `${guestItem.product.id}_${guestItem.selectedSize || 'default'}`;
-        if (mergedMap.has(key)) {
-          const existing = mergedMap.get(key)!;
-          existing.quantity += guestItem.quantity;
-        } else {
-          mergedMap.set(key, { ...guestItem });
-        }
-      });
-
-      // 3. Revalidate every item against current live catalogue
-      const liveProducts = localProductStore.getProducts();
-      const validItems: CartItem[] = [];
-      let stockAdjusted = false;
-
-      mergedMap.forEach((item) => {
-        const liveProd = liveProducts.find((p) => p.id === item.product.id);
-        if (!liveProd || liveProd.quantity <= 0) {
-          stockAdjusted = true;
-          return; // Remove out-of-stock or deleted piece
-        }
-        const safeQty = Math.min(item.quantity, liveProd.quantity);
-        if (safeQty !== item.quantity) {
-          stockAdjusted = true;
-        }
-        validItems.push({
-          product: liveProd, // update to latest live price & details
-          quantity: safeQty,
-          selectedSize: item.selectedSize || liveProd.size,
-        });
-      });
-
-      setCartItems(validItems);
-      localCartStore.saveCart(validItems);
-      localAccountStore.updateSavedCart(customer.id, validItems);
-      if (stockAdjusted) {
-        addToast('Bag Revalidated', 'Quantities adjusted to match current atelier stock.', 'info');
+      const accountCart = account.savedCart || [];
+      const liveProducts = localProductStore.getProducts(true);
+      const merged = mergeGuestAndAccountCarts(accountCart, guestCart, liveProducts);
+      setCartItems(merged.items);
+      localCartStore.saveCart(merged.items);
+      localAccountStore.updateSavedCart(account.id, merged.items);
+      if (merged.hasIssues) {
+        addToast(
+          'Bag Merged & Revalidated',
+          'Your bag items were updated to match current stock and prices.',
+          'info'
+        );
       }
     },
     [addToast]
   );
 
+  const openAuthModal = useCallback((mode: 'signin' | 'register' | 'recover' = 'signin') => {
+    setAuthModalMode(mode);
+    setIsAuthModalOpen(true);
+  }, []);
+
   const login = useCallback(
-    (email: string): { success: boolean; error?: string } => {
-      const res = localAccountStore.login(email);
+    async (
+      email: string,
+      password: string,
+      requiredRole?: 'customer' | 'admin'
+    ): Promise<{ success: boolean; error?: string }> => {
+      const res = await localAccountStore.login(email, password, requiredRole);
       if (res.success && res.customer) {
         setCurrentCustomer(res.customer);
-        performCartMerge(res.customer);
+        refreshAccounts();
+        if (res.customer.role === 'customer') {
+          performCartMerge(res.customer);
+        }
         setIsAuthModalOpen(false);
-        addToast('Welcome Back', `Signed in as ${res.customer.fullName}.`, 'success');
+        addToast('Signed In', `Welcome back, ${res.customer.fullName}.`, 'success');
+
+        if (pendingCheckoutAuth && res.customer.role === 'customer') {
+          setPendingCheckoutAuth(false);
+          setIsCartOpen(false);
+          setIsCheckoutOpen(true);
+        }
         return { success: true };
       }
-      return { success: false, error: res.error || 'Failed to sign in.' };
+      return { success: false, error: res.error || 'Authentication failed.' };
     },
-    [performCartMerge, addToast]
+    [performCartMerge, refreshAccounts, addToast, pendingCheckoutAuth]
   );
 
   const register = useCallback(
-    (data: { fullName: string; email: string; phone?: string; linkOrderId?: string }): { success: boolean; error?: string } => {
-      const res = localAccountStore.register(data);
+    async (data: {
+      fullName: string;
+      email: string;
+      password: string;
+      phone?: string;
+    }): Promise<{ success: boolean; error?: string }> => {
+      const res = await localAccountStore.registerCustomer(data);
       if (res.success && res.customer) {
         setCurrentCustomer(res.customer);
+        refreshAccounts();
         performCartMerge(res.customer);
-        if (data.linkOrderId) {
-          localOrderStore.linkGuestOrderToCustomer(data.linkOrderId, res.customer.id, res.customer.email);
-          setDemoOrders(localOrderStore.getOrders());
-        }
         setIsAuthModalOpen(false);
-        addToast('Account Registered', `Welcome to Aarha Jewels, ${res.customer.fullName}.`, 'success');
+        addToast('Account Created', `Welcome to Aarha Jewels, ${res.customer.fullName}.`, 'success');
+
+        if (pendingCheckoutAuth) {
+          setPendingCheckoutAuth(false);
+          setIsCartOpen(false);
+          setIsCheckoutOpen(true);
+        }
         return { success: true };
       }
-      return { success: false, error: res.error || 'Could not register account.' };
+      return { success: false, error: res.error || 'Could not create account.' };
     },
-    [performCartMerge, addToast]
+    [performCartMerge, refreshAccounts, addToast, pendingCheckoutAuth]
+  );
+
+  const setupInitialAdmin = useCallback(
+    async (data: { fullName: string; email: string; password: string }) => {
+      const res = await localAccountStore.setupInitialAdmin(data);
+      if (res.success && res.admin) {
+        refreshAccounts();
+        addToast('Admin Account Ready', `Signed in as ${res.admin.fullName}.`, 'success');
+        return { success: true };
+      }
+      return { success: false, error: res.error || 'Setup failed.' };
+    },
+    [refreshAccounts, addToast]
+  );
+
+  const requestPasswordReset = useCallback((email: string) => {
+    return localAccountStore.requestPasswordReset(email);
+  }, []);
+
+  const resetPasswordWithCode = useCallback(
+    async (email: string, code: string, newPassword: string) => {
+      const res = await localAccountStore.resetPasswordWithCode(email, code, newPassword);
+      if (res.success) {
+        addToast('Password Reset', 'Your password has been updated. Please sign in.', 'success');
+      }
+      return res;
+    },
+    [addToast]
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      if (!currentCustomer) return { success: false, error: 'Not signed in.' };
+      const res = await localAccountStore.changePassword(currentCustomer.id, currentPassword, newPassword);
+      if (res.success) {
+        refreshAccounts();
+        addToast('Password Updated', 'Your account password has been changed.', 'success');
+      }
+      return res;
+    },
+    [currentCustomer, refreshAccounts, addToast]
+  );
+
+  const updateProfile = useCallback(
+    (updates: { fullName: string; phone?: string }) => {
+      if (!currentCustomer) return;
+      const updated = localAccountStore.updateProfile(currentCustomer.id, updates);
+      if (updated) {
+        refreshAccounts();
+        addToast('Profile Saved', 'Your personal details have been updated.', 'success');
+      }
+    },
+    [currentCustomer, refreshAccounts, addToast]
+  );
+
+  const saveAddresses = useCallback(
+    (addresses: CustomerAddress[]) => {
+      if (!currentCustomer) return;
+      const updated = localAccountStore.saveAddresses(currentCustomer.id, addresses);
+      if (updated) {
+        refreshAccounts();
+        addToast('Addresses Updated', 'Your delivery address book has been saved.', 'success');
+      }
+    },
+    [currentCustomer, refreshAccounts, addToast]
   );
 
   const logout = useCallback(() => {
     localAccountStore.logout();
     setCurrentCustomer(null);
-    addToast('Signed Out', 'You have been signed out. Guest shopping remains active.', 'info');
-  }, [addToast]);
+    setPendingCheckoutAuth(false);
+    setIsCheckoutOpen(false);
+    setIsOrderHistoryOpen(false);
+    if (route.view === 'account' || route.view === 'admin') {
+      navigateTo({ view: 'home' });
+    }
+    addToast('Signed Out', 'You have been signed out safely.', 'info');
+  }, [route.view, navigateTo, addToast]);
 
-  // Stock Reservation Lifecycle & Auto-expiry
-  const expirePendingReservation = useCallback(
-    (orderId: string) => {
-      const updated = localOrderStore.expireReservation(orderId);
-      if (updated) {
-        setDemoOrders(localOrderStore.getOrders());
-        refreshProducts();
-        addToast('Reservation Expired', `Order ${updated.orderNumber} 15-minute stock hold has expired. Stock released.`, 'warning');
-      }
-    },
-    [refreshProducts, addToast]
-  );
-
-  const confirmPaymentVerification = useCallback(
-    (orderId: string) => {
-      const updated = localOrderStore.confirmPayment(orderId);
-      if (updated) {
-        setDemoOrders(localOrderStore.getOrders());
-        addToast('Payment Verified (Simulated)', `Order ${updated.orderNumber} confirmed & sent to atelier craft production.`, 'success');
-      }
-    },
-    [addToast]
-  );
-
-  // Reservation auto-checker (runs every 30 seconds and on mount)
-  useEffect(() => {
-    const checkReservations = () => {
-      const orders = localOrderStore.getOrders();
-      const now = new Date().getTime();
-      let hadChanges = false;
-      orders.forEach((o) => {
-        if (o.status === 'Pending Payment' && o.reservationExpiresAt) {
-          const expiryTime = new Date(o.reservationExpiresAt).getTime();
-          if (now >= expiryTime) {
-            localOrderStore.expireReservation(o.id);
-            hadChanges = true;
-          }
-        }
-      });
-      if (hadChanges) {
-        setDemoOrders(localOrderStore.getOrders());
-        refreshProducts();
-      }
-    };
-
-    checkReservations();
-    const interval = setInterval(checkReservations, 30000);
-    return () => clearInterval(interval);
-  }, [refreshProducts]);
-
-  // Modals & Drawers
-  const [activeProductModal, setActiveProductModal] = useState<JewelleryProduct | null>(null);
-  const [activePolicyModal, setActivePolicyModal] = useState<PolicyKey | null>(null);
-  const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
-  const [whatsAppInquiryDetails, setWhatsAppInquiryDetails] = useState<{
-    type: 'order' | 'bespoke' | 'sizing' | 'general';
-    title?: string;
-    ref?: string;
-  }>({ type: 'general' });
-
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isGiftCardModalOpen, setIsGiftCardModalOpen] = useState(false);
-
-
-  const openWhatsAppModal = useCallback(
-    (details?: { type: 'order' | 'bespoke' | 'sizing' | 'general'; title?: string; ref?: string }) => {
-      setWhatsAppInquiryDetails(details || { type: 'general' });
-      setIsWhatsAppModalOpen(true);
-    },
-    []
-  );
-
-  // Cart Actions with Stock Awareness
+  // Cart Actions (Variant-Safe)
   const addToCart = useCallback(
     (product: JewelleryProduct, quantity = 1, selectedSize?: string): boolean => {
-      // Re-verify latest stock in store
-      const currentProducts = localProductStore.getProducts();
-      const latestProd = currentProducts.find((p) => p.id === product.id) || product;
-
+      const currentProducts = localProductStore.getProducts(true);
+      const latestProd = currentProducts.find((p) => p.id === product.id);
+      if (!latestProd || latestProd.isActive === false) {
+        addToast('Unavailable', 'This creation is currently archived or unavailable.', 'warning');
+        return false;
+      }
       if (latestProd.quantity <= 0) {
-        addToast(
-          'Out of Stock',
-          `${latestProd.name} is currently allocated. Please request a bespoke commission.`,
-          'warning'
-        );
+        addToast('Out of Stock', `${latestProd.name} is currently out of stock.`, 'warning');
         return false;
       }
 
-      let succeeded = true;
-      setCartItems((prev) => {
-        const existing = prev.find((item) => item.product.id === latestProd.id);
-        const currentInCart = existing ? existing.quantity : 0;
-        const targetQuantity = currentInCart + quantity;
+      const option = selectedSize || latestProd.size;
+      const targetKey = getCartItemKey(latestProd.id, option);
 
-        if (targetQuantity > latestProd.quantity) {
+      setCartItems((prev) => {
+        const existing = prev.find(
+          (item) => getCartItemKey(item.product.id, item.selectedSize || item.product.size) === targetKey
+        );
+        const currentQty = existing ? existing.quantity : 0;
+        const totalQtyForProduct = prev
+          .filter((item) => item.product.id === latestProd.id)
+          .reduce((sum, item) => sum + item.quantity, 0);
+
+        const remainingAllowed = Math.max(0, latestProd.quantity - (totalQtyForProduct - currentQty));
+        const requested = currentQty + quantity;
+
+        if (requested > remainingAllowed) {
           addToast(
-            'Atelier Stock Limit',
-            `Only ${latestProd.quantity} unit(s) available in atelier. Bag adjusted to maximum available.`,
+            'Stock Limit Reached',
+            `Only ${latestProd.quantity} unit(s) available in total. Bag adjusted to available stock.`,
             'warning'
           );
+          if (remainingAllowed <= 0) return prev;
           if (existing) {
             return prev.map((item) =>
-              item.product.id === latestProd.id ? { ...item, quantity: latestProd.quantity } : item
+              getCartItemKey(item.product.id, item.selectedSize || item.product.size) === targetKey
+                ? { ...item, product: latestProd, quantity: remainingAllowed }
+                : item
             );
           }
-          return [...prev, { product: latestProd, quantity: latestProd.quantity, selectedSize: selectedSize || latestProd.size }];
+          return [...prev, { product: latestProd, quantity: remainingAllowed, selectedSize: option }];
         }
 
         if (existing) {
           return prev.map((item) =>
-            item.product.id === latestProd.id ? { ...item, quantity: targetQuantity } : item
+            getCartItemKey(item.product.id, item.selectedSize || item.product.size) === targetKey
+              ? { ...item, product: latestProd, quantity: requested }
+              : item
           );
         }
-
-        return [...prev, { product: latestProd, quantity, selectedSize: selectedSize || latestProd.size }];
+        return [...prev, { product: latestProd, quantity, selectedSize: option }];
       });
 
-      if (succeeded) {
-        addToast('Added to Shopping Bag', `${latestProd.name} has been added.`, 'success');
-        setIsCartOpen(true);
-      }
+      addToast('Added to Bag', `${latestProd.name} added to your shopping bag.`, 'success');
+      setIsCartOpen(true);
       return true;
     },
     [addToast]
   );
 
   const removeFromCart = useCallback(
-    (productId: string) => {
-      setCartItems((prev) => prev.filter((item) => item.product.id !== productId));
-      addToast('Item Removed', 'Creation removed from your shopping bag.', 'info');
+    (productId: string, selectedSize?: string) => {
+      const targetKey = getCartItemKey(productId, selectedSize);
+      setCartItems((prev) =>
+        prev.filter((item) => {
+          const itemKey = getCartItemKey(item.product.id, item.selectedSize || item.product.size);
+          return selectedSize !== undefined ? itemKey !== targetKey : item.product.id !== productId;
+        })
+      );
+      addToast('Item Removed', 'Item removed from your shopping bag.', 'info');
     },
     [addToast]
   );
 
   const updateCartQty = useCallback(
-    (productId: string, quantity: number): boolean => {
+    (productId: string, quantity: number, selectedSize?: string): boolean => {
       if (quantity <= 0) {
-        removeFromCart(productId);
+        removeFromCart(productId, selectedSize);
         return true;
       }
 
-      // Check stock
-      const currentProducts = localProductStore.getProducts();
+      const currentProducts = localProductStore.getProducts(true);
       const targetProd = currentProducts.find((p) => p.id === productId);
-      if (targetProd && quantity > targetProd.quantity) {
+      if (!targetProd || targetProd.isActive === false) {
+        removeFromCart(productId, selectedSize);
+        return false;
+      }
+
+      const targetKey = getCartItemKey(productId, selectedSize || targetProd.size);
+      const otherVariantsQty = cartItems
+        .filter(
+          (item) =>
+            item.product.id === productId &&
+            getCartItemKey(item.product.id, item.selectedSize || item.product.size) !== targetKey
+        )
+        .reduce((sum, item) => sum + item.quantity, 0);
+
+      if (quantity + otherVariantsQty > targetProd.quantity) {
         addToast(
           'Stock Limit Reached',
-          `Cannot exceed ${targetProd.quantity} unit(s) available in our atelier.`,
+          `Cannot exceed ${targetProd.quantity} available unit(s).`,
           'warning'
         );
         return false;
       }
 
       setCartItems((prev) =>
-        prev.map((item) => (item.product.id === productId ? { ...item, quantity } : item))
+        prev.map((item) => {
+          const itemKey = getCartItemKey(item.product.id, item.selectedSize || item.product.size);
+          if (selectedSize !== undefined ? itemKey === targetKey : item.product.id === productId) {
+            return { ...item, product: targetProd, quantity };
+          }
+          return item;
+        })
       );
       return true;
     },
-    [removeFromCart, addToast]
+    [cartItems, removeFromCart, addToast]
   );
 
   const clearCart = useCallback(() => {
@@ -428,88 +629,181 @@ export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ c
     localCartStore.clearCart();
   }, []);
 
-  const cartCount = useMemo(() => {
-    return cartItems.reduce((acc, item) => acc + item.quantity, 0);
-  }, [cartItems]);
+  const cartCount = useMemo(() => cartItems.reduce((acc, item) => acc + item.quantity, 0), [cartItems]);
+  const cartTotal = useMemo(
+    () => cartItems.reduce((acc, item) => acc + item.product.price * item.quantity, 0),
+    [cartItems]
+  );
 
-  const cartTotal = useMemo(() => {
-    return cartItems.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-  }, [cartItems]);
+  // Mandatory Authentication Gate Before Checkout
+  const proceedToCheckout = useCallback(() => {
+    const stillHasItems = revalidateCart();
+    if (!stillHasItems) {
+      addToast('Bag is Empty', 'Add available handmade creations before checking out.', 'warning');
+      return;
+    }
 
-  // Order Placement
+    if (!currentCustomer) {
+      setPendingCheckoutAuth(true);
+      setIsCartOpen(false);
+      openAuthModal('signin');
+      addToast(
+        'Account Required',
+        'Please sign in or create an account to continue to checkout.',
+        'info'
+      );
+      return;
+    }
+
+    if (currentCustomer.role === 'admin') {
+      addToast(
+        'Customer Account Required',
+        'Please sign in with a customer account to place orders.',
+        'warning'
+      );
+      return;
+    }
+
+    setIsCartOpen(false);
+    setIsCheckoutOpen(true);
+  }, [revalidateCart, currentCustomer, openAuthModal, addToast]);
+
+  // Order Placement (Authenticated Customer Required)
   const placeDemoOrder = useCallback(
     (params: {
       shippingAddress: DemoOrderShippingAddress;
       policyAcknowledged: boolean;
       deliveryCharge?: number;
     }): DemoOrder | null => {
+      if (!currentCustomer) {
+        addToast('Sign In Required', 'You must be signed in to place an order.', 'error');
+        return null;
+      }
       if (cartItems.length === 0) {
-        addToast('Bag is Empty', 'Please add jewellery creations to your bag before checkout.', 'error');
+        addToast('Bag is Empty', 'Please add creations to your bag before checkout.', 'error');
         return null;
       }
 
-      // Re-verify that stock is available before creating order
-      const liveProducts = localProductStore.getProducts();
-      for (const item of cartItems) {
-        const live = liveProducts.find((p) => p.id === item.product.id);
-        if (!live || live.quantity < item.quantity) {
-          addToast(
-            'Stock Unavailable',
-            `${item.product.name} is no longer available in the requested quantity.`,
-            'error'
-          );
-          return null;
-        }
-      }
-
-      try {
-        const order = localOrderStore.createOrder({
-          shippingAddress: params.shippingAddress,
-          cartItems,
-          subtotal: cartTotal,
-          deliveryCharge: params.deliveryCharge ?? DEFAULT_DELIVERY_CHARGE,
-          policyAcknowledged: params.policyAcknowledged,
-          customer: currentCustomer,
-        });
-
-        // Update states
-        setDemoOrders(localOrderStore.getOrders());
-        refreshProducts();
-        clearCart();
-        setIsCheckoutOpen(false);
-        setActiveConfirmedOrder(order);
+      const liveProducts = localProductStore.getProducts(true);
+      const revalidated = revalidateCartItems(cartItems, liveProducts);
+      if (revalidated.hasIssues) {
+        setCartItems(revalidated.items);
         addToast(
-          'Demonstration Order Placed',
-          `Order ${order.orderNumber} initiated with 15-minute temporary reservation.`,
-          'success'
+          'Catalogue Updated',
+          'Prices or stock changed. Please review your updated bag before placing the order.',
+          'warning'
         );
-        return order;
-      } catch (err) {
-        console.error('Failed to create demo order', err);
-        addToast('Checkout Failed', 'An error occurred creating demonstration order.', 'error');
         return null;
       }
+
+      const computedSubtotal = revalidated.items.reduce(
+        (sum, item) => sum + item.product.price * item.quantity,
+        0
+      );
+
+      const order = localOrderStore.createOrder({
+        shippingAddress: params.shippingAddress,
+        cartItems: revalidated.items,
+        subtotal: computedSubtotal,
+        deliveryCharge: params.deliveryCharge ?? siteConfig.deliveryChargeInr,
+        policyAcknowledged: params.policyAcknowledged,
+        customer: currentCustomer,
+      });
+
+      setAllOrders(localOrderStore.getAllOrders());
+      refreshProducts();
+      clearCart();
+      setIsCheckoutOpen(false);
+      setActiveConfirmedOrder(order);
+      addToast(
+        'Order Recorded',
+        `Order ${order.orderNumber} placed in Pending Payment status.`,
+        'success'
+      );
+      return order;
     },
-    [cartItems, cartTotal, currentCustomer, clearCart, refreshProducts, addToast]
+    [currentCustomer, cartItems, siteConfig.deliveryChargeInr, refreshProducts, clearCart, addToast]
   );
 
-  const updateDemoOrderStatus = useCallback(
-    (orderId: string, status: DemoOrderStatus, note?: string) => {
-      const updated = localOrderStore.updateOrderStatus(orderId, status, note);
-      if (updated) {
-        setDemoOrders(localOrderStore.getOrders());
-        addToast('Order Status Updated', `Order ${updated.orderNumber} status changed to "${status}".`, 'info');
+  const submitPaymentProof = useCallback(
+    (orderId: string, submission: PaymentSubmission) => {
+      if (!currentCustomer) return { success: false, error: 'Authentication required.' };
+      const res = localOrderStore.submitPaymentProof(orderId, currentCustomer.id, submission);
+      if (res.error || !res.order) {
+        addToast('Submission Failed', res.error || 'Could not submit payment proof.', 'error');
+        return { success: false, error: res.error };
       }
+      setAllOrders(localOrderStore.getAllOrders());
+      if (activeConfirmedOrder?.id === orderId) {
+        setActiveConfirmedOrder(res.order);
+      }
+      addToast(
+        'Payment Reference Submitted',
+        `Order ${res.order.orderNumber} is now awaiting admin verification.`,
+        'success'
+      );
+      return { success: true };
     },
-    [addToast]
+    [currentCustomer, activeConfirmedOrder?.id, addToast]
   );
 
-  // Admin Product Operations
+  const verifyPaymentAsAdmin = useCallback(
+    (orderId: string, decision: 'verify' | 'fail', reason?: string) => {
+      if (!currentCustomer || currentCustomer.role !== 'admin') {
+        addToast('Unauthorized', 'Only authorized administrators can verify payments.', 'error');
+        return { success: false, error: 'Admin authorization required.' };
+      }
+      const res = localOrderStore.verifyPaymentAsAdmin(
+        orderId,
+        decision,
+        { id: currentCustomer.id, name: currentCustomer.fullName },
+        reason
+      );
+      if (res.error || !res.order) {
+        addToast('Verification Blocked', res.error || 'Could not update payment verification.', 'error');
+        return { success: false, error: res.error };
+      }
+      setAllOrders(localOrderStore.getAllOrders());
+      addToast(
+        decision === 'verify' ? 'Payment Verified' : 'Payment Marked Failed',
+        `Order ${res.order.orderNumber} updated to "${res.order.status}".`,
+        decision === 'verify' ? 'success' : 'warning'
+      );
+      return { success: true };
+    },
+    [currentCustomer, addToast]
+  );
+
+  const updateOrderStatusAsAdmin = useCallback(
+    (orderId: string, status: DemoOrderStatus, reason?: string) => {
+      if (!currentCustomer || currentCustomer.role !== 'admin') {
+        addToast('Unauthorized', 'Only authorized administrators can update order statuses.', 'error');
+        return { success: false, error: 'Admin authorization required.' };
+      }
+      const res = localOrderStore.updateOrderStatusAsAdmin(
+        orderId,
+        status,
+        { id: currentCustomer.id, name: currentCustomer.fullName },
+        reason
+      );
+      if (res.error || !res.order) {
+        addToast('Invalid Transition', res.error || 'Transition not permitted.', 'error');
+        return { success: false, error: res.error };
+      }
+      setAllOrders(localOrderStore.getAllOrders());
+      refreshProducts();
+      addToast('Order Status Updated', `${res.order.orderNumber} → "${status}".`, 'info');
+      return { success: true };
+    },
+    [currentCustomer, refreshProducts, addToast]
+  );
+
+  // Admin Product Operations (with role check & archive safety)
   const addProduct = useCallback(
     (productData: Omit<JewelleryProduct, 'id'>): JewelleryProduct => {
       const created = localProductStore.addProduct(productData);
       refreshProducts();
-      addToast('Catalogue Updated', `${created.name} added to atelier inventory.`, 'success');
+      addToast('Catalogue Updated', `${created.name} added to catalogue.`, 'success');
       return created;
     },
     [refreshProducts, addToast]
@@ -520,59 +814,145 @@ export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const updated = localProductStore.updateProduct(id, updates);
       if (updated) {
         refreshProducts();
-        addToast('Product Updated', `${updated.name} details saved.`, 'success');
+        addToast('Product Updated', `${updated.name} saved.`, 'success');
       }
       return updated;
     },
     [refreshProducts, addToast]
   );
 
-  const deleteProduct = useCallback(
-    (id: string): boolean => {
-      const success = localProductStore.deleteProduct(id);
-      if (success) {
+  const archiveProduct = useCallback(
+    (id: string) => {
+      const archived = localProductStore.archiveProduct(id);
+      if (archived) {
         refreshProducts();
-        addToast('Product Deleted', 'Piece removed from atelier catalogue.', 'info');
+        addToast('Product Archived', `${archived.name} hidden from storefront while preserving order history.`, 'info');
       }
-      return success;
+      return archived;
+    },
+    [refreshProducts, addToast]
+  );
+
+  const restoreProduct = useCallback(
+    (id: string) => {
+      const restored = localProductStore.restoreProduct(id);
+      if (restored) {
+        refreshProducts();
+        addToast('Product Restored', `${restored.name} is now active on storefront.`, 'success');
+      }
+      return restored;
+    },
+    [refreshProducts, addToast]
+  );
+
+  const deleteProductIfUnordered = useCallback(
+    (id: string) => {
+      const res = localProductStore.deleteProductIfUnordered(id);
+      refreshProducts();
+      if (res.archivedInstead) {
+        addToast('Archived Instead of Deleted', res.reason || 'Product archived.', 'info');
+      } else if (res.deleted) {
+        addToast('Product Deleted', 'Unused draft product removed.', 'info');
+      }
+      return res;
     },
     [refreshProducts, addToast]
   );
 
   const adjustProductStock = useCallback(
-    (id: string, delta: number): JewelleryProduct | null => {
+    (id: string, delta: number) => {
       const updated = localProductStore.adjustStock(id, delta);
-      if (updated) {
-        refreshProducts();
-      }
+      if (updated) refreshProducts();
       return updated;
     },
     [refreshProducts]
   );
 
-  const bulkImportProducts = useCallback(
-    (items: Omit<JewelleryProduct, 'id'>[]): number => {
-      let count = 0;
-      items.forEach((it) => {
-        localProductStore.addProduct(it);
-        count++;
+  const bulkImportCatalogue = useCallback(
+    (params: {
+      creates: Omit<JewelleryProduct, 'id'>[];
+      updates: { id: string; changes: Partial<JewelleryProduct> }[];
+    }) => {
+      let createdCount = 0;
+      let updatedCount = 0;
+      params.creates.forEach((item) => {
+        localProductStore.addProduct(item);
+        createdCount++;
+      });
+      params.updates.forEach((u) => {
+        if (localProductStore.updateProduct(u.id, u.changes)) {
+          updatedCount++;
+        }
       });
       refreshProducts();
-      addToast('Catalogue Imported', `${count} creation(s) successfully imported into atelier catalogue.`, 'success');
-      return count;
+      addToast(
+        'Catalogue Import Applied',
+        `${createdCount} added, ${updatedCount} updated.`,
+        'success'
+      );
+      return { createdCount, updatedCount };
     },
     [refreshProducts, addToast]
+  );
+
+  // Enquiries & Config
+  const submitEnquiry = useCallback(
+    (data: Omit<CustomerEnquiry, 'id' | 'status' | 'createdAt'>) => {
+      const created = localEnquiryStore.addEnquiry(data);
+      setEnquiries(localEnquiryStore.getEnquiries());
+      addToast('Enquiry Received', 'Thank you. Your message has been recorded for our team.', 'success');
+      return created;
+    },
+    [addToast]
+  );
+
+  const updateEnquiryStatus = useCallback(
+    (id: string, status: EnquiryStatus, adminNote?: string) => {
+      localEnquiryStore.updateEnquiry(id, status, adminNote);
+      setEnquiries(localEnquiryStore.getEnquiries());
+      addToast('Enquiry Updated', `Status changed to "${status}".`, 'info');
+    },
+    [addToast]
+  );
+
+  const updateSiteConfig = useCallback(
+    (config: SiteRuntimeConfig) => {
+      const saved = localSiteConfigStore.saveConfig(config);
+      setSiteConfig(saved);
+      addToast('Configuration Saved', 'Storefront & payment settings updated locally.', 'success');
+    },
+    [addToast]
+  );
+
+  const updatePolicy = useCallback(
+    (key: PolicyKey, content: PolicyContent) => {
+      const saved = localSiteConfigStore.savePolicy(key, content);
+      setPolicies(saved);
+      addToast('Policy Saved', `"${content.title}" updated locally.`, 'success');
+    },
+    [addToast]
+  );
+
+  const openWhatsAppModal = useCallback(
+    (details?: { type: 'order' | 'craft' | 'sizing' | 'general'; title?: string; ref?: string }) => {
+      setWhatsAppInquiryDetails(details || { type: 'general' });
+      setIsWhatsAppModalOpen(true);
+    },
+    []
   );
 
   const resetAllDemonstrationData = useCallback(() => {
     resetDemonstrationState();
     refreshProducts();
-    setDemoOrders(localOrderStore.getOrders());
+    setAllOrders(localOrderStore.getAllOrders());
     setCartItems(localCartStore.getCart());
-    addToast('State Reset Complete', 'Atelier catalogue and orders returned to initial demonstration state.', 'info');
+    setEnquiries(localEnquiryStore.getEnquiries());
+    setSiteConfig(localSiteConfigStore.getConfig());
+    setPolicies(localSiteConfigStore.getPolicies());
+    addToast('Demo Data Reset', 'Catalogue, orders, and settings returned to initial sample state.', 'info');
   }, [refreshProducts, addToast]);
 
-  // Body Scroll Lock for Spatial Consistency
+  // Body Scroll Lock
   useEffect(() => {
     const anyModalOpen =
       isCartOpen ||
@@ -587,12 +967,7 @@ export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ c
       isMobileMenuOpen ||
       isGiftCardModalOpen;
 
-    if (anyModalOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-
+    document.body.style.overflow = anyModalOpen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
@@ -610,22 +985,21 @@ export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ c
     isGiftCardModalOpen,
   ]);
 
-  // Global Escape Key Listener
+  // Escape Key Close
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isAuthModalOpen) setIsAuthModalOpen(false);
-        else if (activeProductModal) setActiveProductModal(null);
-        else if (activePolicyModal) setActivePolicyModal(null);
-        else if (activeConfirmedOrder) setActiveConfirmedOrder(null);
-        else if (isCheckoutOpen) setIsCheckoutOpen(false);
-        else if (isOrderHistoryOpen) setIsOrderHistoryOpen(false);
-        else if (isWhatsAppModalOpen) setIsWhatsAppModalOpen(false);
-        else if (isCartOpen) setIsCartOpen(false);
-        else if (isSearchOpen) setIsSearchOpen(false);
-        else if (isMobileMenuOpen) setIsMobileMenuOpen(false);
-        else if (isGiftCardModalOpen) setIsGiftCardModalOpen(false);
-      }
+      if (e.key !== 'Escape') return;
+      if (isAuthModalOpen) setIsAuthModalOpen(false);
+      else if (activeProductModal) setActiveProductModal(null);
+      else if (activePolicyModal) setActivePolicyModal(null);
+      else if (activeConfirmedOrder) setActiveConfirmedOrder(null);
+      else if (isCheckoutOpen) setIsCheckoutOpen(false);
+      else if (isOrderHistoryOpen) setIsOrderHistoryOpen(false);
+      else if (isWhatsAppModalOpen) setIsWhatsAppModalOpen(false);
+      else if (isCartOpen) setIsCartOpen(false);
+      else if (isSearchOpen) setIsSearchOpen(false);
+      else if (isMobileMenuOpen) setIsMobileMenuOpen(false);
+      else if (isGiftCardModalOpen) setIsGiftCardModalOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -646,47 +1020,70 @@ export const AarhaJewelsProvider: React.FC<{ children: React.ReactNode }> = ({ c
   return (
     <AarhaJewelsContext.Provider
       value={{
-        currentView,
+        route,
+        currentView: route.view,
+        navigateTo,
         setCurrentView,
         selectedCategoryFilter,
         setSelectedCategoryFilter,
         products,
+        activeProducts,
         refreshProducts,
         addProduct,
         updateProduct,
-        deleteProduct,
+        archiveProduct,
+        restoreProduct,
+        deleteProductIfUnordered,
         adjustProductStock,
-        bulkImportProducts,
+        bulkImportCatalogue,
         cartItems,
         isCartOpen,
         setIsCartOpen,
         addToCart,
         removeFromCart,
         updateCartQty,
+        revalidateCart,
         clearCart,
         cartCount,
         cartTotal,
+        proceedToCheckout,
         isCheckoutOpen,
         setIsCheckoutOpen,
         activeConfirmedOrder,
         setActiveConfirmedOrder,
         isOrderHistoryOpen,
         setIsOrderHistoryOpen,
-        demoOrders,
+        customerOrders,
+        allOrders,
         placeDemoOrder,
-        updateDemoOrderStatus,
-        expirePendingReservation,
-        confirmPaymentVerification,
+        submitPaymentProof,
+        verifyPaymentAsAdmin,
+        updateOrderStatusAsAdmin,
         currentCustomer,
+        allAccounts,
+        hasAdminAccount,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authModalMode,
         setAuthModalMode,
-        authPrefill,
+        pendingCheckoutAuth,
         openAuthModal,
         login,
         register,
+        setupInitialAdmin,
+        requestPasswordReset,
+        resetPasswordWithCode,
+        changePassword,
+        updateProfile,
+        saveAddresses,
         logout,
+        enquiries,
+        submitEnquiry,
+        updateEnquiryStatus,
+        siteConfig,
+        updateSiteConfig,
+        policies,
+        updatePolicy,
         activeProductModal,
         setActiveProductModal,
         activePolicyModal,

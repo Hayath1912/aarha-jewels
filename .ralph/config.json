@@ -1,0 +1,8 @@
+{
+  "max_iterations": 10,
+  "test_command": "npm run build",
+  "auto_commit": false,
+  "state_file": ".ralph/PRD.md",
+  "log_file": ".ralph/progress.txt"
+}
+

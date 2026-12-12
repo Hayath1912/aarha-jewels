@@ -1,40 +1,40 @@
 import React from 'react';
 import { EDITORIAL_STORY } from '../../data/aarhaJewelsData';
-import { ArrowRight } from 'lucide-react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
+import { useScrollReveal } from '../../hooks/useScrollReveal';
+import { ArrowRight } from 'lucide-react';
 
 export const OurStorySection: React.FC = () => {
-  const { addToast } = useAarhaJewels();
-
-  const handleStoryExplore = () => {
-    addToast('Our Story', 'Full initiative documentary and craft workshop memoirs will be shared upon project launch.', 'info');
-  };
+  const { navigateTo } = useAarhaJewels();
+  const { ref, isVisible } = useScrollReveal<HTMLElement>();
 
   return (
     <section
       id="our-story"
+      ref={ref}
+      className={`reveal-pending ${isVisible ? 'reveal-visible' : ''}`}
       style={{
-        padding: 'clamp(60px, 8vw, 110px) 24px',
+        padding: 'clamp(56px, 7vw, 100px) var(--content-padding-x)',
         backgroundColor: 'var(--color-ivory)',
         borderBottom: '1px solid var(--color-border)',
       }}
     >
       <div
         style={{
-          maxWidth: '1440px',
+          maxWidth: 'var(--content-max-width)',
           margin: '0 auto',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
           alignItems: 'center',
-          gap: 'clamp(40px, 6vw, 80px)',
+          gap: 'clamp(32px, 5vw, 72px)',
         }}
       >
-        {/* Left: Large Editorial Image Frame */}
+        {/* Left: Craft Workshop Image */}
         <div style={{ position: 'relative' }}>
           <div
             style={{
               position: 'relative',
-              borderRadius: '20px',
+              borderRadius: '18px',
               overflow: 'hidden',
               aspectRatio: '4 / 3',
               boxShadow: 'var(--shadow-card)',
@@ -44,46 +44,47 @@ export const OurStorySection: React.FC = () => {
           >
             <img
               src={EDITORIAL_STORY.image}
-              alt="Handmade stone jewellery craft session in workshop"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-              }}
+              alt="Handmade stone-bead jewellery craft table with sorted beads and threads"
+              width={800}
+              height={600}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               loading="lazy"
+              decoding="async"
             />
-            {/* Ambient Gold Border Accent */}
             <div
+              aria-hidden="true"
               style={{
                 position: 'absolute',
-                inset: '16px',
-                border: '1px solid rgba(255, 255, 255, 0.4)',
+                inset: '14px',
+                border: '1px solid rgba(255, 255, 255, 0.35)',
                 borderRadius: '12px',
                 pointerEvents: 'none',
               }}
             />
           </div>
 
-          {/* Floating Inset Badge */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '-20px',
-              right: '24px',
-              backgroundColor: 'var(--color-burgundy-dark)',
-              color: 'var(--color-ivory)',
-              padding: '14px 20px',
-              borderRadius: '14px',
-              boxShadow: 'var(--shadow-hover)',
-              border: '1px solid var(--color-gold-dark)',
-              maxWidth: '240px',
-            }}
-          >
-            <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.14em', color: 'var(--color-gold)', fontWeight: 700, display: 'block' }}>
+          <div className="story-floating-note">
+            <span
+              style={{
+                fontSize: '10px',
+                textTransform: 'uppercase',
+                letterSpacing: '0.14em',
+                color: 'var(--color-gold)',
+                fontWeight: 700,
+                display: 'block',
+              }}
+            >
               Handmade Detail
             </span>
-            <span style={{ fontFamily: 'var(--font-serif)', fontSize: '15px', lineHeight: 1.3, display: 'block', marginTop: '4px' }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-serif)',
+                fontSize: '15.5px',
+                lineHeight: 1.35,
+                display: 'block',
+                marginTop: '4px',
+              }}
+            >
               Each piece carries the imagination and personal touch of its maker.
             </span>
           </div>
@@ -91,20 +92,20 @@ export const OurStorySection: React.FC = () => {
 
         {/* Right: Editorial Narrative */}
         <div style={{ maxWidth: '600px' }}>
-          <span className="section-eyebrow" style={{ marginBottom: '14px' }}>
+          <span className="section-eyebrow" style={{ marginBottom: '12px' }}>
             {EDITORIAL_STORY.eyebrow}
           </span>
 
-          <h2 className="section-heading" style={{ marginBottom: '24px' }}>
+          <h2 className="section-heading" style={{ marginBottom: '20px' }}>
             {EDITORIAL_STORY.heading}
           </h2>
 
           <p
             style={{
-              fontSize: '15px',
+              fontSize: '15.5px',
               lineHeight: 1.8,
               color: 'var(--color-charcoal-muted)',
-              marginBottom: '18px',
+              marginBottom: '16px',
             }}
           >
             {EDITORIAL_STORY.paragraphOne}
@@ -112,47 +113,47 @@ export const OurStorySection: React.FC = () => {
 
           <p
             style={{
-              fontSize: '15px',
+              fontSize: '15.5px',
               lineHeight: 1.8,
               color: 'var(--color-charcoal-muted)',
-              marginBottom: '36px',
+              marginBottom: '30px',
             }}
           >
             {EDITORIAL_STORY.paragraphTwo}
           </p>
 
           <button
-            onClick={handleStoryExplore}
-            className="interactive-btn"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '14px 28px',
-              backgroundColor: 'transparent',
-              color: 'var(--color-burgundy-dark)',
-              border: '1px solid var(--color-burgundy)',
-              borderRadius: '9999px',
-              fontSize: '13px',
-              fontWeight: 600,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              transition: 'all 0.2s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--color-burgundy)';
-              e.currentTarget.style.color = 'var(--color-ivory)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = 'var(--color-burgundy-dark)';
-            }}
+            type="button"
+            onClick={() => navigateTo({ view: 'shop' })}
+            className="btn-secondary"
           >
             <span>{EDITORIAL_STORY.ctaText}</span>
             <ArrowRight size={15} />
           </button>
         </div>
       </div>
+
+      <style>{`
+        .story-floating-note {
+          position: absolute;
+          bottom: -18px;
+          right: 20px;
+          background-color: var(--color-teal-deep);
+          color: var(--color-ivory-pure);
+          padding: 14px 18px;
+          border-radius: 14px;
+          box-shadow: var(--shadow-hover);
+          border: 1px solid var(--color-gold);
+          max-width: 250px;
+        }
+        @media (max-width: 768px) {
+          .story-floating-note {
+            position: static;
+            margin-top: 12px;
+            max-width: 100%;
+          }
+        }
+      `}</style>
     </section>
   );
 };

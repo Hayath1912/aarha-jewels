@@ -1,25 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useAarhaJewels } from '../../context/AarhaJewelsContext';
 import { EDITORIAL_GIFT_CARDS } from '../../data/aarhaJewelsData';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { X, Gift, Sparkles, Send, ShieldCheck, Mail } from 'lucide-react';
 
 export const GiftCardModal: React.FC = () => {
-  const { isGiftCardModalOpen, setIsGiftCardModalOpen, addToast } = useAarhaJewels();
-  const [selectedAmount, setSelectedAmount] = useState<number>(25000);
+  const { isGiftCardModalOpen, setIsGiftCardModalOpen, submitEnquiry } = useAarhaJewels();
+  const [selectedAmount, setSelectedAmount] = useState<number>(EDITORIAL_GIFT_CARDS.denominations[0]);
   const [format, setFormat] = useState<'physical' | 'digital'>('physical');
   const [recipientName, setRecipientName] = useState('');
   const [recipientEmail, setRecipientEmail] = useState('');
   const [message, setMessage] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, isGiftCardModalOpen);
 
   if (!isGiftCardModalOpen) return null;
 
   const handleSubmitInquiry = (e: React.FormEvent) => {
     e.preventDefault();
-    addToast(
-      'Gift Card Inquiry Noted',
-      `Demonstration preview for ₹${selectedAmount.toLocaleString('en-IN')}. Our initiative team will assist with official issuance upon launch.`,
-      'info'
-    );
+    submitEnquiry({
+      name: recipientName.trim() || 'Gift Voucher Enquiry',
+      email: recipientEmail.trim() || 'not-provided@example.com',
+      topic: `Phase 2 Gift Voucher Enquiry (₹${selectedAmount.toLocaleString('en-IN')} - ${format})`,
+      message: message.trim() || `Interested in a ${format} gift voucher for ₹${selectedAmount.toLocaleString('en-IN')}.`,
+    });
     setIsGiftCardModalOpen(false);
   };
 
@@ -28,51 +33,29 @@ export const GiftCardModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="giftcard-modal-title"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
+      className="modal-overlay"
+      style={{ zIndex: 1000 }}
     >
-      {/* Backdrop */}
       <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          backgroundColor: 'rgba(31, 29, 29, 0.55)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
+        className="modal-backdrop"
         onClick={() => setIsGiftCardModalOpen(false)}
         aria-hidden="true"
       />
 
-      {/* Modal Dialog */}
       <div
-        className="animate-scale-up"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="modal-card animate-scale-up"
         style={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: '560px',
-          backgroundColor: 'var(--color-ivory-pure)',
-          border: '1px solid var(--color-border)',
-          borderRadius: '16px',
-          boxShadow: 'var(--shadow-modal)',
-          zIndex: 1001,
-          overflow: 'hidden',
-          maxHeight: '90vh',
+          maxWidth: '540px',
           display: 'flex',
           flexDirection: 'column',
+          overflow: 'hidden',
         }}
       >
-        {/* Header */}
         <div
           style={{
-            padding: '20px 24px',
+            padding: '18px 24px',
             borderBottom: '1px solid var(--color-border)',
             display: 'flex',
             alignItems: 'center',
@@ -81,73 +64,64 @@ export const GiftCardModal: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Gift size={18} style={{ color: 'var(--color-burgundy-dark)' }} />
+            <Gift size={18} style={{ color: 'var(--color-teal-deep)' }} aria-hidden="true" />
             <h2
               id="giftcard-modal-title"
               style={{
                 fontFamily: 'var(--font-serif)',
                 fontSize: '20px',
-                color: 'var(--color-burgundy-dark)',
+                color: 'var(--color-teal-deep)',
                 fontWeight: 600,
                 margin: 0,
               }}
             >
-              Aarha Jewels Gift Voucher
+              Gift Voucher Enquiry (Phase 2)
             </h2>
           </div>
           <button
+            type="button"
             onClick={() => setIsGiftCardModalOpen(false)}
-            aria-label="Close gift card dialog"
-            style={{
-              padding: '6px',
-              borderRadius: '50%',
-              color: 'var(--color-charcoal-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            aria-label="Close gift voucher dialog"
+            style={{ padding: '6px', borderRadius: '50%', color: 'var(--color-charcoal-muted)' }}
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Form Body */}
         <form
           onSubmit={handleSubmitInquiry}
           style={{
-            padding: '24px',
+            padding: '22px 24px',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
+            gap: '18px',
           }}
         >
-          {/* Phase 2 Deferred Notice */}
           <div
             style={{
               padding: '10px 14px',
               borderRadius: '8px',
               backgroundColor: 'var(--color-beige)',
-              border: '1px solid rgba(197, 168, 128, 0.4)',
+              border: '1px solid var(--color-border-gold)',
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              fontSize: '11px',
-              color: 'var(--color-burgundy-dark)',
+              fontSize: '12px',
+              color: 'var(--color-teal-deep)',
             }}
           >
-            <Sparkles size={14} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} />
+            <Sparkles size={14} style={{ color: 'var(--color-gold-dark)', flexShrink: 0 }} aria-hidden="true" />
             <span>
-              <strong>Phase 2 Feature:</strong> Gift cards are currently in demonstration preview. Commercial issuance activates in Phase 2.
+              <strong>Phase 2 Feature:</strong> Gift voucher purchases are not active in Phase 1. You may record an early enquiry below.
             </span>
           </div>
 
-          {/* Format Selection */}
           <div>
             <span
               style={{
                 fontSize: '11px',
-                fontWeight: 600,
+                fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em',
                 color: 'var(--color-charcoal-subtle)',
@@ -155,55 +129,56 @@ export const GiftCardModal: React.FC = () => {
                 marginBottom: '8px',
               }}
             >
-              Presentation Packaging
+              Presentation Option
             </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-              <div
+            <div className="grid-2-col" style={{ gap: '10px' }}>
+              <button
+                type="button"
                 onClick={() => setFormat('physical')}
                 style={{
                   padding: '12px',
                   borderRadius: '8px',
-                  border: format === 'physical' ? '1px solid var(--color-burgundy)' : '1px solid var(--color-border)',
+                  border: format === 'physical' ? '1.5px solid var(--color-teal)' : '1px solid var(--color-border)',
                   backgroundColor: format === 'physical' ? 'var(--color-beige)' : 'var(--color-ivory)',
-                  cursor: 'pointer',
+                  textAlign: 'left',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                  <Sparkles size={14} style={{ color: 'var(--color-gold-dark)' }} />
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-burgundy-dark)' }}>Keepsake Box</span>
+                  <Sparkles size={14} style={{ color: 'var(--color-gold-dark)' }} aria-hidden="true" />
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-teal-deep)' }}>Keepsake Card</span>
                 </div>
-                <p style={{ fontSize: '11px', color: 'var(--color-charcoal-muted)', margin: 0, lineHeight: 1.4 }}>
-                  Handmade presentation case with handwritten note.
+                <p style={{ fontSize: '11.5px', color: 'var(--color-charcoal-muted)', margin: 0 }}>
+                  Handmade presentation sleeve with handwritten note.
                 </p>
-              </div>
+              </button>
 
-              <div
+              <button
+                type="button"
                 onClick={() => setFormat('digital')}
                 style={{
                   padding: '12px',
                   borderRadius: '8px',
-                  border: format === 'digital' ? '1px solid var(--color-burgundy)' : '1px solid var(--color-border)',
+                  border: format === 'digital' ? '1.5px solid var(--color-teal)' : '1px solid var(--color-border)',
                   backgroundColor: format === 'digital' ? 'var(--color-beige)' : 'var(--color-ivory)',
-                  cursor: 'pointer',
+                  textAlign: 'left',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                  <Mail size={14} style={{ color: 'var(--color-gold-dark)' }} />
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-burgundy-dark)' }}>Digital E-Card</span>
+                  <Mail size={14} style={{ color: 'var(--color-gold-dark)' }} aria-hidden="true" />
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-teal-deep)' }}>Digital Voucher</span>
                 </div>
-                <p style={{ fontSize: '11px', color: 'var(--color-charcoal-muted)', margin: 0, lineHeight: 1.4 }}>
-                  Delivered digitally via email.
+                <p style={{ fontSize: '11.5px', color: 'var(--color-charcoal-muted)', margin: 0 }}>
+                  Delivered via email upon Phase 2 launch.
                 </p>
-              </div>
+              </button>
             </div>
           </div>
 
-          {/* Amount Pills */}
           <div>
             <span
               style={{
                 fontSize: '11px',
-                fontWeight: 600,
+                fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em',
                 color: 'var(--color-charcoal-subtle)',
@@ -211,23 +186,23 @@ export const GiftCardModal: React.FC = () => {
                 marginBottom: '8px',
               }}
             >
-              Select Denomination (INR)
+              Sample Denomination (INR)
             </span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '8px' }}>
               {EDITORIAL_GIFT_CARDS.denominations.map((amount) => (
                 <button
                   key={amount}
                   type="button"
                   onClick={() => setSelectedAmount(amount)}
+                  className="tabular-nums"
                   style={{
-                    padding: '8px 4px',
-                    fontSize: '11px',
-                    textAlign: 'center',
-                    borderRadius: '6px',
-                    border: selectedAmount === amount ? '1px solid var(--color-burgundy)' : '1px solid var(--color-border)',
-                    backgroundColor: selectedAmount === amount ? 'var(--color-burgundy)' : 'var(--color-ivory)',
-                    color: selectedAmount === amount ? 'var(--color-ivory)' : 'var(--color-charcoal)',
-                    fontWeight: selectedAmount === amount ? 700 : 500,
+                    padding: '9px 6px',
+                    fontSize: '12px',
+                    borderRadius: '8px',
+                    border: selectedAmount === amount ? '1px solid var(--color-teal)' : '1px solid var(--color-border)',
+                    backgroundColor: selectedAmount === amount ? 'var(--color-teal)' : 'var(--color-ivory)',
+                    color: selectedAmount === amount ? 'var(--color-ivory-pure)' : 'var(--color-charcoal)',
+                    fontWeight: selectedAmount === amount ? 700 : 600,
                   }}
                 >
                   ₹{amount.toLocaleString('en-IN')}
@@ -236,55 +211,51 @@ export const GiftCardModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Recipient Details */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+          <div className="grid-2-col" style={{ gap: '12px' }}>
             <div>
               <label
-                htmlFor="recipient-name"
-                style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
+                htmlFor="gift-recipient-name"
+                style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
               >
-                Recipient Name
+                Your / Recipient Name
               </label>
               <input
-                id="recipient-name"
+                id="gift-recipient-name"
                 type="text"
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="e.g. Priya Nair"
+                placeholder="Full name"
                 style={{
                   width: '100%',
-                  padding: '8px 12px',
-                  fontSize: '13px',
-                  borderRadius: '6px',
+                  padding: '9px 12px',
+                  fontSize: '14px',
+                  borderRadius: '8px',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'var(--color-ivory)',
-                  outline: 'none',
-                  color: 'var(--color-charcoal)',
                 }}
               />
             </div>
             <div>
               <label
-                htmlFor="recipient-email"
-                style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
+                htmlFor="gift-recipient-email"
+                style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
               >
-                Recipient Email
+                Contact Email
               </label>
               <input
-                id="recipient-email"
+                id="gift-recipient-email"
                 type="email"
+                required
                 value={recipientEmail}
                 onChange={(e) => setRecipientEmail(e.target.value)}
-                placeholder="priya@example.com"
+                placeholder="you@example.com"
                 style={{
                   width: '100%',
-                  padding: '8px 12px',
-                  fontSize: '13px',
-                  borderRadius: '6px',
+                  padding: '9px 12px',
+                  fontSize: '14px',
+                  borderRadius: '8px',
                   border: '1px solid var(--color-border)',
                   backgroundColor: 'var(--color-ivory)',
-                  outline: 'none',
-                  color: 'var(--color-charcoal)',
                 }}
               />
             </div>
@@ -293,60 +264,50 @@ export const GiftCardModal: React.FC = () => {
           <div>
             <label
               htmlFor="gift-message"
-              style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
+              style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-charcoal-subtle)', display: 'block', marginBottom: '4px' }}
             >
-              Personal Dedication (Optional)
+              Notes (Optional)
             </label>
             <textarea
               id="gift-message"
-              rows={3}
+              rows={2}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="A heartfelt personal note..."
+              placeholder="Occasion or note..."
               style={{
                 width: '100%',
-                padding: '8px 12px',
-                fontSize: '13px',
-                borderRadius: '6px',
+                padding: '9px 12px',
+                fontSize: '14px',
+                borderRadius: '8px',
                 border: '1px solid var(--color-border)',
                 backgroundColor: 'var(--color-ivory)',
-                outline: 'none',
-                color: 'var(--color-charcoal)',
-                resize: 'none',
-                fontFamily: 'inherit',
+                resize: 'vertical',
               }}
             />
           </div>
 
-          {/* Demonstration Disclaimer */}
           <div
             style={{
-              padding: '12px 14px',
+              padding: '10px 12px',
               backgroundColor: 'var(--color-beige)',
               border: '1px solid var(--color-border)',
               borderRadius: '8px',
               display: 'flex',
               alignItems: 'flex-start',
-              gap: '10px',
-              fontSize: '11px',
+              gap: '8px',
+              fontSize: '11.5px',
               color: 'var(--color-charcoal-muted)',
-              lineHeight: 1.5,
             }}
           >
-            <ShieldCheck size={16} style={{ color: 'var(--color-gold-dark)', flexShrink: 0, marginTop: '2px' }} />
+            <ShieldCheck size={15} style={{ color: 'var(--color-gold-dark)', flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
             <span>
-              <strong>Demonstration Preview:</strong> Live gift voucher fulfillment activates when the payment gateway is connected. Submitting here simulates the gift inquiry.
+              Submitting saves your enquiry in our local enquiry log for team follow-up once gift vouchers launch.
             </span>
           </div>
 
-          {/* Submit */}
-          <button
-            type="submit"
-            className="btn-primary"
-            style={{ padding: '14px', width: '100%', justifyContent: 'center' }}
-          >
+          <button type="submit" className="btn-primary" style={{ width: '100%' }}>
             <Send size={14} />
-            <span>Request Gift Voucher (₹{selectedAmount.toLocaleString('en-IN')})</span>
+            <span>Submit Voucher Enquiry (₹{selectedAmount.toLocaleString('en-IN')})</span>
           </button>
         </form>
       </div>
