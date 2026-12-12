@@ -125,9 +125,9 @@ export const AtelierAdminPortal: React.FC = () => {
                 gap: '0.35rem',
                 padding: '0.4rem 0.75rem',
                 borderRadius: '9999px',
-                border: '1px solid rgba(255,255,255,0.22)',
-                backgroundColor: 'rgba(255,255,255,0.08)',
-                color: 'var(--color-white)',
+                border: '1px solid rgba(255, 255, 255, 0.36)',
+                backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                color: '#FFFFFF',
                 fontSize: '0.75rem',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -137,7 +137,7 @@ export const AtelierAdminPortal: React.FC = () => {
               <span>Storefront</span>
             </button>
             <div>
-              <h1 className="font-serif" style={{ fontSize: '1.35rem', color: 'var(--color-white)', lineHeight: 1.15 }}>
+              <h1 className="font-serif" style={{ fontSize: '1.35rem', color: '#FFFFFF', lineHeight: 1.15 }}>
                 Aarha Jewels Admin Portal
               </h1>
               <p style={{ fontSize: '0.72rem', color: 'var(--color-gold-light)' }}>
@@ -158,9 +158,9 @@ export const AtelierAdminPortal: React.FC = () => {
               gap: '0.4rem',
               padding: '0.45rem 0.85rem',
               borderRadius: 'var(--radius-sm)',
-              border: '1px solid rgba(214, 179, 106, 0.45)',
-              backgroundColor: 'transparent',
-              color: 'var(--color-white)',
+              border: '1px solid rgba(214, 179, 106, 0.58)',
+              backgroundColor: 'rgba(255, 255, 255, 0.10)',
+              color: '#FFFFFF',
               fontSize: '0.75rem',
               fontWeight: 600,
               cursor: 'pointer',
@@ -207,9 +207,9 @@ export const AtelierAdminPortal: React.FC = () => {
                     whiteSpace: 'nowrap',
                     cursor: 'pointer',
                     minHeight: '40px',
-                    border: isSelected ? '1px solid var(--color-teal)' : '1px solid transparent',
-                    backgroundColor: isSelected ? 'var(--color-teal)' : 'transparent',
-                    color: isSelected ? 'var(--color-white)' : 'var(--color-charcoal)',
+                    border: isSelected ? '1px solid var(--color-teal-deep)' : '1px solid transparent',
+                    backgroundColor: isSelected ? 'var(--color-teal-deep)' : 'transparent',
+                    color: isSelected ? '#FFFFFF' : 'var(--color-charcoal)',
                   }}
                 >
                   <Icon size={15} />
@@ -223,7 +223,7 @@ export const AtelierAdminPortal: React.FC = () => {
                         padding: '0.1rem 0.45rem',
                         borderRadius: '9999px',
                         backgroundColor: isSelected ? 'rgba(255,255,255,0.22)' : 'var(--color-gold-light)',
-                        color: isSelected ? 'var(--color-white)' : 'var(--color-charcoal)',
+                        color: isSelected ? '#FFFFFF' : 'var(--color-charcoal)',
                       }}
                     >
                       {tab.badge}
