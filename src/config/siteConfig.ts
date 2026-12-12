@@ -36,10 +36,10 @@ export interface HeroSlide {
 export const HERO_SLIDES: HeroSlide[] = [
   {
     id: 'slide-craft-hands',
-    image: '/images/craft/hero_banner.jpg',
-    alt: 'Hands threading colourful stone beads onto cord at a wooden craft table',
-    eyebrow: 'Handmade Stone-Bead Jewellery & Craft Initiative',
-    caption: 'Patient bead selection and hand-threading in our craft workshops.',
+    image: '/images/craft/hero_flatlay_bg.jpg',
+    alt: 'Flat-lay of natural stone beads, wooden trays, teal cord spool, handmade necklace with lotus charm, and bracelet on sunlit woven linen',
+    eyebrow: 'Handcrafted with Purpose',
+    caption: 'Natural stone-bead creations thoughtfully shaped by hand on woven linen.',
   },
   {
     id: 'slide-workshop-table',

@@ -156,15 +156,41 @@ export const Header: React.FC = () => {
           </span>
           <span
             style={{
-              fontSize: '7.5px',
-              fontWeight: 700,
-              letterSpacing: '0.32em',
-              color: 'var(--color-gold-dark)',
-              textTransform: 'uppercase',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
               marginTop: '3px',
             }}
           >
-            JEWELS
+            <span
+              aria-hidden="true"
+              style={{
+                width: '12px',
+                height: '1px',
+                backgroundColor: 'var(--color-gold-dark)',
+                opacity: 0.7,
+              }}
+            />
+            <span
+              style={{
+                fontSize: '7.5px',
+                fontWeight: 700,
+                letterSpacing: '0.32em',
+                color: 'var(--color-gold-dark)',
+                textTransform: 'uppercase',
+              }}
+            >
+              JEWELS
+            </span>
+            <span
+              aria-hidden="true"
+              style={{
+                width: '12px',
+                height: '1px',
+                backgroundColor: 'var(--color-gold-dark)',
+                opacity: 0.7,
+              }}
+            />
           </span>
         </a>
 
@@ -219,40 +245,32 @@ export const Header: React.FC = () => {
               <Search size={17} />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (currentCustomer && currentCustomer.role === 'customer') {
-                  navigateTo({ view: 'account' });
-                } else {
-                  openAuthModal('signin');
-                }
-              }}
-              aria-label={
-                currentCustomer
-                  ? `My orders and account (${customerOrders.length})`
-                  : 'Sign in to view orders'
-              }
-              className="header-icon-btn desktop-only-pill"
-              title="My Orders"
-              style={{ position: 'relative' }}
-            >
-              <Package size={17} />
-              {currentCustomer && customerOrders.length > 0 && (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    top: '5px',
-                    right: '5px',
-                    width: '7px',
-                    height: '7px',
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--color-gold)',
-                  }}
-                />
-              )}
-            </button>
+            {currentCustomer && currentCustomer.role === 'customer' && (
+              <button
+                type="button"
+                onClick={() => navigateTo({ view: 'account' })}
+                aria-label={`My orders and account (${customerOrders.length})`}
+                className="header-icon-btn desktop-only-pill"
+                title="My Orders"
+                style={{ position: 'relative' }}
+              >
+                <Package size={17} />
+                {customerOrders.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: '5px',
+                      right: '5px',
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--color-gold)',
+                    }}
+                  />
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -305,9 +323,9 @@ export const Header: React.FC = () => {
                 gap: '6px',
                 padding: '6px 12px',
                 borderRadius: '9999px',
-                backgroundColor: 'var(--color-teal)',
+                backgroundColor: 'var(--color-teal-deep)',
                 color: 'var(--color-ivory-pure)',
-                boxShadow: '0 2px 8px rgba(0, 128, 128, 0.18)',
+                boxShadow: '0 2px 8px rgba(0, 71, 71, 0.18)',
                 transition: 'background-color 0.18s ease',
                 flexShrink: 0,
               }}

@@ -1,509 +1,396 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Sparkles,
-  Heart,
-  Users,
-  Leaf,
-  ChevronLeft,
-  ChevronRight,
-  Pause,
-  Play,
-  ChevronDown,
-} from 'lucide-react';
-import { HERO_SLIDES } from '../../config/siteConfig';
+import React from 'react';
+import { useAarhaJewels } from '../../context/AarhaJewelsContext';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 
 export const HeroSection: React.FC = () => {
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-  });
-  const [isPaused, setIsPaused] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-  });
-
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (!mq) return;
-    const onChange = (e: MediaQueryListEvent) => {
-      setPrefersReducedMotion(e.matches);
-      if (e.matches) setIsPaused(true);
-    };
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-
-  const goToNext = useCallback(() => {
-    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-  }, []);
-
-  const goToPrev = useCallback(() => {
-    setActiveSlide((prev) => (prev === 0 ? HERO_SLIDES.length - 1 : prev - 1));
-  }, []);
-
-  useEffect(() => {
-    if (isPaused || prefersReducedMotion) return;
-    const timer = window.setInterval(goToNext, 5500);
-    return () => window.clearInterval(timer);
-  }, [isPaused, prefersReducedMotion, goToNext]);
-
-  const currentSlide = HERO_SLIDES[activeSlide];
+  const { navigateTo } = useAarhaJewels();
 
   return (
     <section
       id="home"
-      aria-roledescription="carousel"
       aria-label="Aarha Jewels handmade craftwork showcase"
-      className="hero-immersive-section"
+      className="hero-editorial-section"
       style={{
         position: 'relative',
         width: '100%',
         minHeight: 'clamp(520px, calc(100svh - var(--header-total-height)), 860px)',
-        backgroundColor: 'var(--color-teal-dark)',
-        color: 'var(--color-ivory)',
+        backgroundColor: '#EFE4D2',
+        color: 'var(--color-charcoal)',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        alignItems: 'center',
         justifyContent: 'center',
-        borderBottom: '1px solid rgba(214, 179, 106, 0.25)',
+        borderBottom: '1px solid rgba(214, 179, 106, 0.35)',
       }}
     >
-      {/* 1. Full-bleed Craftwork Slideshow Layer */}
-      {HERO_SLIDES.map((slide, index) => {
-        const isCurrent = index === activeSlide;
-        return (
-          <img
-            key={slide.id}
-            src={slide.image}
-            alt={slide.alt}
-            aria-hidden={!isCurrent}
-            className={`hero-bg-image ${isCurrent ? 'hero-slide-active' : 'hero-slide-inactive'}`}
-            fetchPriority={index === 0 ? 'high' : 'auto'}
-            loading={index === 0 ? 'eager' : 'lazy'}
-            decoding="async"
-          />
-        );
-      })}
+      {/* 1. Full-Bleed Sunlit Linen & Handmade Stone-Bead Flat-Lay Photography */}
+      <img
+        src="/images/craft/hero_flatlay_bg.jpg"
+        alt="Sunlit flat-lay of handmade stone-bead necklaces, bracelets, natural wooden bead bowls, teal thread spool, and craft materials on woven linen"
+        className="hero-flatlay-bg"
+        fetchPriority="high"
+        loading="eager"
+        decoding="async"
+      />
 
-      {/* 2. Balanced Editorial Teal Gradient Overlay */}
-      <div className="hero-gradient-overlay" aria-hidden="true" />
-      <div className="hero-vignette-overlay" aria-hidden="true" />
+      {/* 2. Soft Luminous Center Linen Wash for Crisp Typography Readability (preserves crisp jewellery borders) */}
+      <div className="hero-center-wash" aria-hidden="true" />
 
-      {/* 3. Hero Editorial Content */}
-      <div className="hero-content-wrapper">
-        <div className="hero-text-block">
-          <div style={{ marginBottom: '14px' }}>
-            <span className="hero-eyebrow">
-              <Sparkles size={13} style={{ color: 'var(--color-gold)' }} aria-hidden="true" />
-              <span>{currentSlide.eyebrow}</span>
-            </span>
+      {/* 3. Centered Editorial Brand & Purpose Lockup */}
+      <div className="hero-centered-wrapper">
+        <div className="hero-centered-card">
+          {/* Decorative Gold Lotus Crest */}
+          <div className="hero-ornament-row" aria-hidden="true">
+            <span className="hero-gold-rule" />
+            <svg
+              width="28"
+              height="20"
+              viewBox="0 0 36 26"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              style={{ color: '#A37C32', flexShrink: 0 }}
+            >
+              <path
+                d="M18 3C16.2 7.4 15.2 11.4 18 16.5C20.8 11.4 19.8 7.4 18 3Z"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M18 16.5C14.2 14.5 10.6 10.6 10.8 6C13.8 7.8 16.2 11.5 18 16.5Z"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M18 16.5C21.8 14.5 25.4 10.6 25.2 6C22.2 7.8 19.8 11.5 18 16.5Z"
+                stroke="currentColor"
+                strokeWidth="1.25"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M18 16.8C12.8 16.2 7.5 14 5.5 10.2C9.5 10.6 13.8 12.6 18 16.8Z"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M18 16.8C23.2 16.2 28.5 14 30.5 10.2C26.5 10.6 22.2 12.6 18 16.8Z"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M11 20.5H25"
+                stroke="currentColor"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="hero-gold-rule" />
           </div>
 
-          <h1 className="hero-headline">
-            Handmade with
+          {/* Teal Purpose Eyebrow */}
+          <p className="hero-purpose-eyebrow">
+            <span aria-hidden="true" style={{ color: 'var(--color-teal-deep)' }}>❖</span>
+            <span>Handcrafted with Purpose</span>
+            <span aria-hidden="true" style={{ color: 'var(--color-teal-deep)' }}>❖</span>
+          </p>
+
+          {/* Editorial AARHA / JEWELS Crest */}
+          <div className="hero-brand-lockup" aria-hidden="true">
+            <span className="hero-brand-title">AARHA</span>
+            <div className="hero-brand-sub-row">
+              <span className="hero-brand-sub-line" />
+              <span className="hero-brand-sub">JEWELS</span>
+              <span className="hero-brand-sub-line" />
+            </div>
+          </div>
+
+          {/* Main Display H1 */}
+          <h1 className="hero-main-heading">
+            Handmade with Creativity.
             <br />
-            Creativity. Connected
-            <br />
-            <span className="hero-headline-accent">by Purpose.</span>
+            <span className="hero-main-heading-accent">Connected by Purpose.</span>
           </h1>
 
-          <p className="hero-supporting-text">
-            Discover handmade stone-bead jewellery and colourful craft creations, thoughtfully shaped by hand
-            and brought to you through an inclusive creative initiative.
+          {/* Supporting Brand Copy */}
+          <p className="hero-subcopy">
+            Discover handmade stone-bead jewellery and colourful craft creations,
+            thoughtfully shaped by hand and brought to you through an inclusive
+            creative initiative.
           </p>
 
-          {/* Subtle Slide Caption + Trust Pillars */}
-          <p className="hero-slide-caption" aria-live="polite">
-            {currentSlide.caption}
-          </p>
-
-          <div className="hero-trust-row">
-            <div className="hero-trust-item">
-              <Heart size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
-              <div className="hero-trust-text">
-                <strong>Handmade</strong>
-                <span>Craft Creations</span>
-              </div>
-            </div>
-
-            <div className="hero-trust-separator" aria-hidden="true" />
-
-            <div className="hero-trust-item">
-              <Users size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
-              <div className="hero-trust-text">
-                <strong>Purpose-Driven</strong>
-                <span>Inclusive Initiative</span>
-              </div>
-            </div>
-
-            <div className="hero-trust-separator" aria-hidden="true" />
-
-            <div className="hero-trust-item">
-              <Leaf size={17} style={{ color: 'var(--color-gold)', flexShrink: 0 }} strokeWidth={1.8} aria-hidden="true" />
-              <div className="hero-trust-text">
-                <strong>Supports</strong>
-                <span>Craft Workshops</span>
-              </div>
-            </div>
+          {/* Single Primary CTA */}
+          <div className="hero-cta-wrap">
+            <button
+              type="button"
+              onClick={() => navigateTo({ view: 'shop' })}
+              className="hero-explore-btn"
+            >
+              <span>Explore the Collection</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
           </div>
+
+          {/* Handmade • Creativity • Inclusion Divider */}
+          <div className="hero-pillars-divider" aria-label="Core craft values">
+            <span className="hero-pillar-rule" aria-hidden="true" />
+            <span className="hero-pillar-labels">
+              Handmade &nbsp;·&nbsp; Creativity &nbsp;·&nbsp; Inclusion
+            </span>
+            <span className="hero-pillar-rule" aria-hidden="true" />
+          </div>
+
+          {/* Scroll Chevron Button */}
+          <a
+            href="#collections"
+            className="hero-down-btn"
+            aria-label="Scroll down to explore collections"
+          >
+            <ChevronDown size={17} />
+          </a>
         </div>
       </div>
-
-      {/* 4. Slideshow Manual & Pause Controls */}
-      <div className="hero-slideshow-controls" role="group" aria-label="Hero slideshow controls">
-        <button
-          type="button"
-          onClick={goToPrev}
-          aria-label="Previous craft slide"
-          className="hero-control-btn"
-        >
-          <ChevronLeft size={16} />
-        </button>
-
-        <div className="hero-dots-group" role="tablist" aria-label="Select hero slide">
-          {HERO_SLIDES.map((slide, idx) => {
-            const isSelected = idx === activeSlide;
-            return (
-              <button
-                key={slide.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                aria-label={`Slide ${idx + 1}: ${slide.eyebrow}`}
-                onClick={() => setActiveSlide(idx)}
-                className="hero-dot-btn"
-                style={{
-                  width: isSelected ? '26px' : '8px',
-                  backgroundColor: isSelected ? 'var(--color-gold)' : 'rgba(248, 245, 239, 0.45)',
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={goToNext}
-          aria-label="Next craft slide"
-          className="hero-control-btn"
-        >
-          <ChevronRight size={16} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setIsPaused((p) => !p)}
-          aria-pressed={isPaused}
-          aria-label={isPaused ? 'Resume automatic slideshow' : 'Pause automatic slideshow'}
-          className="hero-control-btn"
-          title={isPaused ? 'Play slideshow' : 'Pause slideshow'}
-        >
-          {isPaused ? <Play size={14} /> : <Pause size={14} />}
-        </button>
-      </div>
-
-      {/* 5. Scroll Indicator */}
-      <a
-        href="#collections"
-        className="hero-scroll-indicator"
-        aria-label="Scroll down to explore collections"
-      >
-        <ChevronDown size={18} />
-      </a>
 
       <style>{`
-        .hero-bg-image {
+        .hero-flatlay-bg {
           position: absolute;
-          top: 0;
-          bottom: 0;
-          right: 0;
-          width: 72%;
-          min-width: 580px;
+          inset: 0;
+          width: 100%;
           height: 100%;
           object-fit: cover;
-          object-position: 35% 42%;
+          object-position: center center;
           z-index: 1;
           pointer-events: none;
-          transition: opacity 0.75s var(--ease-apple), transform 6s ease-out;
         }
 
-        .hero-slide-active {
-          opacity: 1;
-          transform: scale(1.03);
-        }
-
-        .hero-slide-inactive {
-          opacity: 0;
-          transform: scale(1);
-        }
-
-        .hero-gradient-overlay {
+        .hero-center-wash {
           position: absolute;
           inset: 0;
           z-index: 2;
           pointer-events: none;
-          background: linear-gradient(
-            90deg,
-            rgba(0, 52, 52, 0.98) 0%,
-            rgba(0, 66, 66, 0.94) 29%,
-            rgba(0, 86, 86, 0.80) 44%,
-            rgba(0, 108, 108, 0.44) 62%,
-            rgba(0, 128, 128, 0.12) 82%,
-            rgba(0, 128, 128, 0.00) 100%
+          background: radial-gradient(
+            ellipse 58% 68% at 50% 50%,
+            rgba(247, 240, 228, 0.88) 0%,
+            rgba(247, 240, 228, 0.72) 48%,
+            rgba(247, 240, 228, 0.22) 78%,
+            rgba(247, 240, 228, 0.00) 100%
           );
         }
 
-        .hero-vignette-overlay {
-          position: absolute;
-          inset: 0;
-          z-index: 2;
-          pointer-events: none;
-          background: linear-gradient(
-            180deg,
-            rgba(0, 47, 47, 0.34) 0%,
-            rgba(0, 47, 47, 0.00) 18%,
-            rgba(0, 47, 47, 0.00) 76%,
-            rgba(0, 47, 47, 0.32) 100%
-          );
-        }
-
-        .hero-content-wrapper {
+        .hero-centered-wrapper {
           position: relative;
           z-index: 3;
-          max-width: var(--content-max-width);
           width: 100%;
+          max-width: var(--content-max-width);
           margin: 0 auto;
-          padding: clamp(32px, 5vh, 64px) var(--content-padding-x) clamp(58px, 8vh, 84px);
+          padding: clamp(24px, 3.5vh, 44px) clamp(16px, 4vw, 36px);
           display: flex;
           align-items: center;
+          justify-content: center;
+          text-align: center;
         }
 
-        .hero-text-block {
-          max-width: 530px;
-          animation: heroFadeIn 0.65s var(--ease-apple) both;
+        .hero-centered-card {
+          max-width: 660px;
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          animation: heroCenterReveal 0.65s var(--ease-apple) both;
         }
 
-        @keyframes heroFadeIn {
-          from { opacity: 0; transform: translateY(10px); }
+        @keyframes heroCenterReveal {
+          from { opacity: 0; transform: translateY(8px); }
           to   { opacity: 1; transform: translateY(0); }
         }
 
-        .hero-eyebrow {
+        .hero-ornament-row {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          margin-bottom: 8px;
+        }
+
+        .hero-gold-rule {
+          width: 44px;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(163, 124, 50, 0.65), transparent);
+        }
+
+        .hero-purpose-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
           font-family: var(--font-sans);
           font-size: 11px;
           font-weight: 700;
-          letter-spacing: 0.16em;
+          letter-spacing: 0.22em;
           text-transform: uppercase;
-          color: var(--color-gold-light);
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          line-height: 1.3;
+          color: var(--color-teal-dark);
+          margin-bottom: 10px;
         }
 
-        .hero-headline {
+        .hero-brand-lockup {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          margin-bottom: 14px;
+        }
+
+        .hero-brand-title {
           font-family: var(--font-serif);
-          font-size: clamp(34px, 4.4vw, 56px);
-          line-height: 1.1;
-          letter-spacing: -0.02em;
+          font-size: clamp(30px, 3.6vw, 44px);
           font-weight: 500;
-          color: #FFFFFF;
-          margin-bottom: 18px;
-          text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
+          letter-spacing: 0.28em;
+          line-height: 1;
+          color: var(--color-teal-deep);
+          text-indent: 0.28em;
         }
 
-        .hero-headline-accent {
-          color: var(--color-gold);
-          font-style: italic;
-          font-weight: 400;
-          display: inline-block;
-        }
-
-        .hero-supporting-text {
-          font-size: clamp(14.5px, 1.2vw, 16.5px);
-          line-height: 1.72;
-          color: rgba(248, 245, 239, 0.9);
-          margin-bottom: 16px;
-          max-width: 490px;
-        }
-
-        .hero-slide-caption {
-          font-size: 12.5px;
-          color: var(--color-gold-light);
-          font-style: italic;
-          margin-bottom: 24px;
-          min-height: 20px;
-        }
-
-        .hero-trust-row {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: clamp(12px, 2.2vw, 26px);
-          padding-top: 20px;
-          border-top: 1px solid rgba(214, 179, 106, 0.28);
-        }
-
-        .hero-trust-item {
-          display: flex;
+        .hero-brand-sub-row {
+          display: inline-flex;
           align-items: center;
           gap: 10px;
+          margin-top: 6px;
         }
 
-        .hero-trust-text {
-          font-size: 10.5px;
-          line-height: 1.35;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-
-        .hero-trust-text strong {
-          color: #FFFFFF;
-          display: block;
-          font-weight: 700;
-        }
-
-        .hero-trust-text span {
-          color: rgba(248, 245, 239, 0.78);
-          display: block;
-        }
-
-        .hero-trust-separator {
-          width: 1px;
-          height: 22px;
-          background-color: rgba(214, 179, 106, 0.28);
-          flex-shrink: 0;
-        }
-
-        .hero-slideshow-controls {
-          position: absolute;
-          bottom: 20px;
-          right: clamp(16px, 4vw, 56px);
-          z-index: 4;
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 6px 10px;
-          border-radius: 9999px;
-          background-color: rgba(0, 55, 55, 0.68);
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
-          border: 1px solid rgba(214, 179, 106, 0.38);
-        }
-
-        .hero-control-btn {
+        .hero-brand-sub-line {
           width: 28px;
-          height: 28px;
-          border-radius: 50%;
+          height: 1px;
+          background-color: rgba(140, 106, 40, 0.72);
+        }
+
+        .hero-brand-sub {
+          font-family: var(--font-serif);
+          font-size: 11.5px;
+          font-weight: 600;
+          letter-spacing: 0.42em;
+          text-indent: 0.42em;
+          color: #826122;
+        }
+
+        .hero-main-heading {
+          font-family: var(--font-serif);
+          font-size: clamp(32px, 4.15vw, 52px);
+          font-weight: 500;
+          line-height: 1.12;
+          letter-spacing: -0.015em;
+          color: #242424;
+          margin-bottom: 14px;
+        }
+
+        .hero-main-heading-accent {
+          color: var(--color-teal-deep);
+          font-style: italic;
+          font-weight: 500;
+        }
+
+        .hero-subcopy {
+          font-size: clamp(14px, 1.12vw, 15.75px);
+          line-height: 1.65;
+          color: #2E2E2E;
+          max-width: 540px;
+          margin-bottom: 22px;
+        }
+
+        .hero-cta-wrap {
+          margin-bottom: 18px;
+        }
+
+        .hero-explore-btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          color: var(--color-ivory);
-          transition: background-color 0.15s ease, color 0.15s ease;
+          gap: 10px;
+          padding: 13px 28px;
+          min-height: 46px;
+          border-radius: 5px;
+          background-color: var(--color-teal-deep);
+          color: #FFFFFF;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          border: 1px solid rgba(214, 179, 106, 0.45);
+          box-shadow: 0 8px 20px -6px rgba(0, 71, 71, 0.42), 0 2px 0 rgba(214, 179, 106, 0.55);
+          cursor: pointer;
+          transition: background-color 0.2s ease, transform 0.2s var(--ease-apple), box-shadow 0.2s ease;
         }
 
-        .hero-control-btn:hover {
-          background-color: rgba(214, 179, 106, 0.22);
-          color: var(--color-gold-light);
+        .hero-explore-btn:hover {
+          background-color: var(--color-teal);
+          transform: translateY(-1px);
+          box-shadow: 0 12px 24px -6px rgba(0, 95, 95, 0.48), 0 2px 0 var(--color-gold);
         }
 
-        .hero-dots-group {
-          display: inline-flex;
+        .hero-pillars-divider {
+          display: flex;
           align-items: center;
-          gap: 6px;
-          padding: 0 4px;
+          justify-content: center;
+          gap: 14px;
+          width: 100%;
+          max-width: 440px;
+          margin-bottom: 16px;
         }
 
-        .hero-dot-btn {
-          height: 8px;
-          border-radius: 9999px;
-          transition: width 0.25s var(--ease-apple), background-color 0.25s ease;
+        .hero-pillar-rule {
+          flex: 1;
+          height: 1px;
+          background-color: rgba(140, 106, 40, 0.48);
         }
 
-        .hero-scroll-indicator {
-          position: absolute;
-          bottom: 20px;
-          left: 50%;
-          transform: translateX(-50%);
+        .hero-pillar-labels {
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: #2B2B2B;
+          white-space: nowrap;
+        }
+
+        .hero-down-btn {
           width: 34px;
           height: 34px;
           border-radius: 50%;
-          border: 1px solid rgba(214, 179, 106, 0.45);
-          background-color: rgba(0, 71, 71, 0.55);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
-          display: flex;
+          border: 1px solid rgba(140, 106, 40, 0.55);
+          background-color: rgba(248, 245, 239, 0.72);
+          color: #7A5C22;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
-          color: var(--color-gold);
           text-decoration: none;
-          z-index: 3;
-          transition: background-color 0.2s ease, transform 0.2s ease;
+          transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
         }
 
-        .hero-scroll-indicator:hover {
+        .hero-down-btn:hover {
           background-color: var(--color-teal-deep);
           color: #FFFFFF;
-          transform: translateX(-50%) translateY(2px);
+          border-color: var(--color-teal-deep);
+          transform: translateY(2px);
         }
 
-        @media (max-width: 900px) {
-          .hero-bg-image {
-            width: 100%;
-            min-width: unset;
-            object-position: 50% 35%;
-          }
-
-          .hero-gradient-overlay {
-            background: linear-gradient(
-              180deg,
-              rgba(0, 52, 52, 0.94) 0%,
-              rgba(0, 68, 68, 0.85) 55%,
-              rgba(0, 71, 71, 0.72) 100%
+        @media (max-width: 768px) {
+          .hero-center-wash {
+            background: radial-gradient(
+              ellipse 90% 80% at 50% 50%,
+              rgba(247, 240, 228, 0.92) 0%,
+              rgba(247, 240, 228, 0.80) 65%,
+              rgba(247, 240, 228, 0.45) 100%
             );
           }
 
-          .hero-vignette-overlay {
-            display: none;
-          }
-
-          .hero-text-block {
-            max-width: 100%;
-          }
-
-          .hero-scroll-indicator {
-            display: none;
-          }
-
-          .hero-slideshow-controls {
-            left: 50%;
-            right: auto;
-            transform: translateX(-50%);
-            bottom: 14px;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .hero-content-wrapper {
-            padding: 36px 16px 68px;
-          }
-
-          .hero-trust-separator {
-            display: none;
-          }
-
-          .hero-trust-row {
-            gap: 14px;
+          .hero-pillar-labels {
+            font-size: 9.5px;
+            letter-spacing: 0.14em;
           }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .hero-bg-image,
-          .hero-text-block {
+          .hero-centered-card {
             animation: none !important;
-            transition: opacity 0.2s ease !important;
-            transform: none !important;
           }
         }
       `}</style>
